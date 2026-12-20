@@ -39,6 +39,17 @@ struct SettingsView: View {
                     }
                 }
                 Button("Restaurer les achats") { Task { await store.restore() } }
+                if !store.isPro {
+                    // Mentions exigées par Apple pour les abonnements auto-renouvelables.
+                    Text("Les abonnements se renouvellent automatiquement, sauf résiliation au moins 24 heures avant la fin de la période en cours. Le paiement est débité sur votre compte Apple. Gérez ou résiliez vos abonnements dans les réglages de votre compte Apple.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    HStack {
+                        Link("Conditions d'utilisation", destination: AppLinks.terms)
+                        Spacer()
+                        Link("Confidentialité", destination: AppLinks.privacy)
+                    }
+                    .font(.caption)
+                }
             }
 
             Section("Confidentialité") {
@@ -65,7 +76,10 @@ struct SettingsView: View {
                 }
             }
 
-            Section {
+            Section("À propos") {
+                Link(destination: AppLinks.support) { Label("Assistance", systemImage: "questionmark.circle") }
+                Link(destination: AppLinks.privacy) { Label("Politique de confidentialité", systemImage: "hand.raised") }
+                Link(destination: AppLinks.terms) { Label("Conditions d'utilisation", systemImage: "doc.text") }
                 LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
             }
         }

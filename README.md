@@ -157,14 +157,25 @@ RAR/7z via libarchive restent possibles plus tard.
 
 ## Points d'attention
 
-- **Marque Windows** : le logo à quatre couleurs de Windows présent sur les visuels et l'icône est une marque de
-  Microsoft. Il doit être retiré de l'icône et des captures App Store (risque de rejet, règle 5.2 de l'App Review).
-  L'expression « inspiré de Windows Vista » dans la description est également à éviter : préférer « esthétique Aero ».
+- **Marque Windows** : l'icône de l'app a été redessinée **sans le logo Windows** (dossiers vitrés + orbite lumineuse).
+  Les visuels marketing d'origine contiennent encore ce logo et ne doivent pas être utilisés pour l'App Store.
 - **Limites iOS** (§10) : pas d'accès au système de fichiers complet ni aux caches des autres apps ; l'app le dit
   explicitement dans l'écran Nettoyage.
 - **Progression** : la copie d'un gros fichier unique avance par élément (pas octet par octet) ; un suivi fin
   pourra utiliser une copie par blocs ou `NSFileCoordinator` + `Progress`.
-- L'icône d'app (`AppIcon`, 1024 × 1024, variantes clair/sombre/teintée) reste à fournir.
+- Icône : `docs/icon/icon.html` (SVG source) → `node docs/icon/render.js` régénère les 3 variantes 1024 × 1024.
+
+## Publication sur l'App Store
+
+| Élément | Fichier |
+|---|---|
+| Icône (claire, sombre, teintée) | `AeroFiles/Resources/Assets.xcassets/AppIcon.appiconset/` |
+| Site d'assistance + politique de confidentialité (FR/EN) | `docs/site/` (statique, à héberger) |
+| Fiche App Store FR/EN, confidentialité, âge, notes pour Apple, achats, liste de contrôle | `docs/app-store/fiche-app-store.md` |
+| Liens légaux dans l'app | `AeroFiles/App/AppLinks.swift` (URL à remplacer) |
+
+Les textes de la fiche sont dans `docs/app-store/fields.py` : `python3 fields.py` vérifie les limites de caractères,
+`python3 build.py` régénère la fiche.
 
 ## Licence
 
