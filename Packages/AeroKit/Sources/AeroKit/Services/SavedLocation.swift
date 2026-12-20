@@ -48,18 +48,29 @@ public enum LocationBookmarks {
     public static func makeBookmark(for url: URL) throws -> Data {
         let didStart = startAccess(url)
         defer { if didStart { stopAccess(url) } }
+        #if canImport(Darwin)
         return try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        #else
+        // Repli hors plateformes Apple (tests Linux) : simple chemin.
+        return Data(url.standardizedFileURL.path.utf8)
+        #endif
     }
 
     /// Résout un bookmark ; renvoie l'URL et un éventuel bookmark rafraîchi s'il était périmé.
     public static func resolve(_ data: Data) throws -> (url: URL, refreshed: Data?) {
         var isStale = false
         let url: URL
+        #if canImport(Darwin)
         do {
             url = try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale)
         } catch {
             throw BookmarkError.unresolvable
         }
+        #else
+        guard let path = String(data: data, encoding: .utf8),
+              FileManager.default.fileExists(atPath: path) else { throw BookmarkError.unresolvable }
+        url = URL(fileURLWithPath: path)
+        #endif
         guard isStale else { return (url, nil) }
         guard let refreshed = try? makeBookmark(for: url) else { throw BookmarkError.stale }
         return (url, refreshed)

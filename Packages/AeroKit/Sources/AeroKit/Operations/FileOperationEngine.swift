@@ -38,6 +38,28 @@ public actor FileOperationEngine {
         )
         await onProgress(progress)
 
+        // La compression produit UNE archive pour toute la sélection.
+        if request.kind == .compress {
+            progress.currentItemName = request.sources.count == 1 ? request.sources[0].lastPathComponent : "Archive.zip"
+            await onProgress(progress)
+            do {
+                guard let folder = request.destination else { throw FileOperationError.missingDestination }
+                report.succeeded.append(try ArchiveService.compress(request.sources, into: folder))
+            } catch is CancellationError {
+                report.wasCancelled = true
+            } catch {
+                report.failures.append(OperationFailure(
+                    itemName: progress.currentItemName ?? "Archive",
+                    message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                ))
+            }
+            progress.completedItems = progress.totalItems
+            progress.completedBytes = progress.totalBytes
+            progress.currentItemName = nil
+            await onProgress(progress)
+            return report
+        }
+
         for (index, source) in request.sources.enumerated() {
             if Task.isCancelled {
                 report.wasCancelled = true
@@ -81,6 +103,14 @@ public actor FileOperationEngine {
 
         case .duplicate:
             return .done(try fileSystem.duplicate(source))
+
+        case .extract:
+            let folder = request.destination ?? source.deletingLastPathComponent()
+            return .done(try ArchiveService.extract(source, into: folder))
+
+        case .compress:
+            // Traité globalement dans `perform`.
+            return .skipped
 
         case .copy, .move:
             guard let destinationFolder = request.destination?.standardizedFileURL else {

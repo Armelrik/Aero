@@ -2,7 +2,7 @@ import Foundation
 
 /// Type d'opération gérée par la file (§4 « Gestionnaire d'opérations »).
 public enum FileOperationKind: String, Codable, Sendable {
-    case copy, move, delete, duplicate
+    case copy, move, delete, duplicate, compress, extract
 
     public var title: String {
         switch self {
@@ -10,6 +10,8 @@ public enum FileOperationKind: String, Codable, Sendable {
         case .move: "Déplacement"
         case .delete: "Suppression"
         case .duplicate: "Duplication"
+        case .compress: "Compression"
+        case .extract: "Extraction"
         }
     }
 
@@ -19,6 +21,8 @@ public enum FileOperationKind: String, Codable, Sendable {
         case .move: "folder.badge.gearshape"
         case .delete: "trash"
         case .duplicate: "plus.square.on.square"
+        case .compress: "archivebox"
+        case .extract: "archivebox.fill"
         }
     }
 }
@@ -48,7 +52,7 @@ public struct FileOperationRequest: Sendable, Identifiable {
     public let id: UUID
     public let kind: FileOperationKind
     public let sources: [URL]
-    /// Dossier de destination (copy/move). Ignoré pour delete/duplicate.
+    /// Dossier de destination (copy/move/compress/extract). Ignoré pour delete/duplicate.
     public let destination: URL?
     public let conflictPolicy: ConflictPolicy
 
@@ -69,7 +73,7 @@ public struct FileOperationRequest: Sendable, Identifiable {
     public var summary: String {
         let count = sources.count
         let what = count == 1 ? "« \(sources[0].lastPathComponent) »" : "\(count) éléments"
-        if let destination, kind == .copy || kind == .move {
+        if let destination, [.copy, .move, .extract].contains(kind) {
             return "\(kind.title) de \(what) vers « \(destination.lastPathComponent) »"
         }
         return "\(kind.title) de \(what)"
