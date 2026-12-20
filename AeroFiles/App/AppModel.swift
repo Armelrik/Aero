@@ -20,7 +20,7 @@ final class AppModel {
     var selectedTab: AppTab = .home
     private(set) var locations: [SavedLocation] = []
     private(set) var locationErrors: [UUID: String] = [:]
-    private var resolvedURLs: [UUID: URL] = [:]
+    @ObservationIgnored private var resolvedURLs: [UUID: URL] = [:]
 
     var explorerTabs: [PaneModel] = []
     var selectedExplorerTabID: PaneModel.ID?
@@ -28,6 +28,14 @@ final class AppModel {
     var rightPane: PaneModel?
 
     var clipboard: AeroClipboard?
+    /// AERO Drop Zone : zone temporaire de préparation de transferts.
+    private(set) var dropZone: [URL] = []
+    private(set) var favorites: [Favorite] = []
+    /// AERO Timeline : historique des opérations effectuées dans AERO.
+    private(set) var history: [OperationLogEntry] = []
+    private let historyStore = OperationLogStore(fileURL: OperationLogStore.defaultFileURL())
+    private let favoritesKey = "aero.favorites"
+    @ObservationIgnored private var favoriteURLs: [UUID: URL] = [:]
     /// Message d'erreur présenté en alerte globale.
     var alertMessage: String?
     let operations = OperationCenter()
@@ -42,9 +50,8 @@ final class AppModel {
     let appDocumentsURL: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     init() {
-        operations.onOperationFinished = { [weak self] in
-            self?.reloadAllPanes()
-            self?.scheduleRescan()
+        operations.onOperationFinished = { [weak self] record in
+            self?.operationFinished(record)
         }
     }
 
@@ -52,6 +59,8 @@ final class AppModel {
 
     func bootstrap() async {
         loadLocations()
+        loadFavorites()
+        history = await historyStore.all()
         #if DEBUG
         DemoContent.seedIfNeeded(in: appDocumentsURL)
         #endif
@@ -210,9 +219,135 @@ final class AppModel {
         source.endSelection()
     }
 
-    func delete(_ urls: [URL]) {
+    func delete(_ urls: [URL], fromCleaning: Bool = false, bytes: Int64 = 0) {
         guard !urls.isEmpty else { return }
-        operations.enqueue(FileOperationRequest(kind: .delete, sources: urls))
+        operations.enqueue(FileOperationRequest(kind: .delete, sources: urls),
+                           origin: fromCleaning ? .cleaning : .user, knownBytes: bytes)
+    }
+
+    func compress(_ urls: [URL], in folder: URL) {
+        guard !urls.isEmpty else { return }
+        operations.enqueue(FileOperationRequest(kind: .compress, sources: urls, destination: folder))
+    }
+
+    func extract(_ archive: URL, into folder: URL? = nil) {
+        operations.enqueue(FileOperationRequest(
+            kind: .extract, sources: [archive], destination: folder ?? archive.deletingLastPathComponent()
+        ))
+    }
+
+    private func operationFinished(_ record: OperationRecord) {
+        reloadAllPanes()
+        scheduleRescan()
+        // Les éléments déplacés ou supprimés ne sont plus valides dans la Drop Zone.
+        dropZone.removeAll { !FileManager.default.fileExists(atPath: $0.path) }
+
+        guard let report = record.report, !report.wasCancelled else { return }
+        let entry = OperationLogEntry(
+            kind: record.request.kind,
+            origin: record.origin,
+            summary: record.request.summary,
+            succeeded: report.succeeded.count,
+            skipped: report.skipped.count,
+            failed: report.failures.count,
+            bytes: record.knownBytes
+        )
+        history.insert(entry, at: 0)
+        Task { try? await historyStore.append(entry) }
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        Task { try? await historyStore.clear() }
+    }
+
+    var totalFreedBytes: Int64 {
+        history.filter { $0.origin == .cleaning }.reduce(0) { $0 + $1.bytes }
+    }
+
+    // MARK: - Drop Zone
+
+    func addToDropZone(_ urls: [URL]) {
+        for url in urls where !dropZone.contains(url) { dropZone.append(url) }
+    }
+
+    func removeFromDropZone(_ url: URL) { dropZone.removeAll { $0 == url } }
+
+    func clearDropZone() { dropZone.removeAll() }
+
+    /// Transfère tout le contenu de la Drop Zone vers un dossier.
+    func releaseDropZone(into folder: URL, move: Bool) {
+        let sources = dropZone.filter { $0.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL }
+        guard !sources.isEmpty else { return }
+        operations.enqueue(FileOperationRequest(kind: move ? .move : .copy, sources: sources, destination: folder))
+        dropZone.removeAll()
+    }
+
+    // MARK: - Favoris
+
+    private func loadFavorites() {
+        guard let data = UserDefaults.standard.data(forKey: favoritesKey),
+              let decoded = try? JSONDecoder().decode([Favorite].self, from: data) else { return }
+        favorites = decoded
+    }
+
+    private func persistFavorites() {
+        if let data = try? JSONEncoder().encode(favorites) {
+            UserDefaults.standard.set(data, forKey: favoritesKey)
+        }
+    }
+
+    func favorite(for url: URL) -> Favorite? {
+        favorites.first { (try? resolve($0))?.standardizedFileURL == url.standardizedFileURL }
+    }
+
+    func isFavorite(_ url: URL) -> Bool { favorite(for: url) != nil }
+
+    func toggleFavorite(_ item: FileItem, in location: SavedLocation) {
+        if let existing = favorite(for: item.url) {
+            removeFavorite(existing)
+            return
+        }
+        do {
+            let bookmark = try LocationBookmarks.makeBookmark(for: item.url)
+            favorites.append(Favorite(name: item.name, isDirectory: item.isDirectory,
+                                      bookmark: bookmark, locationID: location.id))
+            persistFavorites()
+        } catch {
+            alertMessage = "Impossible d'ajouter ce favori. \(error.localizedDescription)"
+        }
+    }
+
+    func removeFavorite(_ favorite: Favorite) {
+        favoriteURLs[favorite.id] = nil
+        favorites.removeAll { $0.id == favorite.id }
+        persistFavorites()
+    }
+
+    /// Résout un favori ; ouvre d'abord l'accès à son emplacement parent.
+    func resolve(_ favorite: Favorite) throws -> URL {
+        if let cached = favoriteURLs[favorite.id] { return cached }
+        if let locationID = favorite.locationID, let location = locations.first(where: { $0.id == locationID }) {
+            _ = try url(for: location)
+        }
+        let url = try LocationBookmarks.resolve(favorite.bookmark).url
+        favoriteURLs[favorite.id] = url
+        return url
+    }
+
+    /// Ouvre un dossier favori dans un nouvel onglet de l'explorateur.
+    func openFavoriteFolder(_ favorite: Favorite) {
+        guard let url = try? resolve(favorite) else {
+            alertMessage = "« \(favorite.name) » est introuvable ou son autorisation a été révoquée."
+            return
+        }
+        let location = locations.first { $0.id == favorite.locationID } ?? locations[0]
+        let root = (try? self.url(for: location)) ?? url
+        let tab = PaneModel(location: location, rootURL: root)
+        tab.navigate(to: url)
+        explorerTabs.append(tab)
+        selectedExplorerTabID = tab.id
+        selectedTab = .explorer
     }
 
     func duplicate(_ urls: [URL]) {

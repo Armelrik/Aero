@@ -6,6 +6,7 @@ import AeroKit
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var showFolderPicker = false
+    @State private var showDropZone = false
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 12)]
 
@@ -16,6 +17,8 @@ struct HomeView: View {
                     storageCard
                     categoryGrid
                     quickAnalysisCard
+                    toolsRow
+                    FavoritesSection()
                     locationsSection
                 }
                 .padding()
@@ -30,6 +33,10 @@ struct HomeView: View {
                 }
             }
             .refreshable { await model.scan() }
+            .sheet(isPresented: $showDropZone) {
+                DropZoneView(destination: model.selectedExplorerTab?.history.current)
+                    .presentationDetents([.medium, .large])
+            }
             .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { model.addPickedFolder(url) }
             }
@@ -143,6 +150,35 @@ struct HomeView: View {
         let duplicates = model.duplicateGroups.reduce(Int64(0)) { $0 + $1.reclaimableBytes }
         guard duplicates > 0 else { return "Trouvez les fichiers volumineux et les doublons" }
         return "\(ByteFormatting.string(duplicates)) de doublons libérables"
+    }
+
+    // MARK: Outils
+
+    private var toolsRow: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                NavigationLink { StorageMapView() } label: {
+                    toolLabel("Carte", systemImage: "square.grid.3x3.square")
+                }
+                Button { showDropZone = true } label: {
+                    toolLabel(model.dropZone.isEmpty ? "Drop Zone" : "Drop Zone (\(model.dropZone.count))",
+                              systemImage: model.dropZone.isEmpty ? "tray" : "tray.full.fill")
+                }
+                NavigationLink { HistoryView() } label: {
+                    toolLabel("Historique", systemImage: "clock.arrow.circlepath")
+                }
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    private func toolLabel(_ title: String, systemImage: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage).font(.title3)
+            Text(title).font(.caption).lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 52)
     }
 
     // MARK: Emplacements

@@ -35,7 +35,7 @@ struct ExplorerPaneView: View {
             }
         }
         .animation(.snappy, value: pane.isSelecting)
-        .quickLookPreview($previewURL, in: pane.items.filter { !$0.isDirectory }.map(\.url))
+        .filePresenter($previewURL, in: pane.items.filter { !$0.isDirectory }.map(\.url))
         .alert("Renommer", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Nom", text: $renameText)
                 .textInputAutocapitalization(.never)
@@ -159,6 +159,18 @@ struct ExplorerPaneView: View {
         Button("Couper", systemImage: "scissors") { model.copyToClipboard([item.url], cut: true) }
         Button("Dupliquer", systemImage: "plus.square.on.square") { model.duplicate([item.url]) }
         Button("Renommer", systemImage: "pencil") { startRename(item) }
+        Divider()
+        Button("Compresser", systemImage: "archivebox") { model.compress([item.url], in: pane.history.current) }
+        if ArchiveService.isSupportedArchive(item.url) {
+            Button("Voir le contenu", systemImage: "list.bullet.rectangle") { previewURL = item.url }
+            Button("Extraire ici", systemImage: "archivebox.fill") { model.extract(item.url) }
+        }
+        let isFavorite = model.isFavorite(item.url)
+        Button(isFavorite ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: isFavorite ? "star.slash" : "star") {
+            model.toggleFavorite(item, in: pane.location)
+        }
+        Button("Ajouter à la Drop Zone", systemImage: "tray.and.arrow.down") { model.addToDropZone([item.url]) }
+        Divider()
         ShareLink(item: item.url) { Label("Partager", systemImage: "square.and.arrow.up") }
         Button("Propriétés", systemImage: "info.circle") { propertiesItem = item }
         Button("Sélectionner", systemImage: "checkmark.circle") {

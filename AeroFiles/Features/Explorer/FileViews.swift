@@ -98,7 +98,25 @@ struct SelectionActionBar: View {
                 Spacer()
                 action("doc.on.doc", "Copier") { model.copyToClipboard(urls, cut: false); pane.endSelection() }
                 action("scissors", "Couper") { model.copyToClipboard(urls, cut: true); pane.endSelection() }
-                action("plus.square.on.square", "Dupliquer") { model.duplicate(urls); pane.endSelection() }
+                Menu {
+                    Button("Dupliquer", systemImage: "plus.square.on.square") { model.duplicate(urls); pane.endSelection() }
+                    Button("Compresser en ZIP", systemImage: "archivebox") {
+                        model.compress(urls, in: pane.history.current)
+                        pane.endSelection()
+                    }
+                    Button("Ajouter à la Drop Zone", systemImage: "tray.and.arrow.down") {
+                        model.addToDropZone(urls)
+                        pane.endSelection()
+                    }
+                    if urls.count > 1, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) {
+                        Button("Fusionner les PDF", systemImage: "doc.on.doc.fill") { mergePDFs() }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 30, height: 30)
+                }
+                .buttonStyle(.glass)
+                .disabled(pane.selection.isEmpty)
+                .accessibilityLabel("Plus d'actions")
                 ShareLink(items: urls) {
                     Image(systemName: "square.and.arrow.up").frame(width: 30, height: 30)
                 }
@@ -111,6 +129,19 @@ struct SelectionActionBar: View {
             .padding(10)
         }
         .foregroundStyle(.white)
+    }
+
+    /// Fusion dans l'ordre d'affichage du panneau.
+    private func mergePDFs() {
+        let ordered = pane.selectedItems.map(\.url)
+        do {
+            let output = try PDFTools.merge(ordered, into: pane.history.current)
+            pane.endSelection()
+            pane.reload()
+            model.alertMessage = "PDF fusionnés dans « \(output.lastPathComponent) »."
+        } catch {
+            model.alertMessage = error.localizedDescription
+        }
     }
 
     private func action(_ symbol: String, _ label: String, role: ButtonRole? = nil, perform: @escaping () -> Void) -> some View {

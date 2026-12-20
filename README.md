@@ -20,10 +20,10 @@ xcodegen generate          # crée AeroFiles.xcodeproj à partir de project.yml
 open AeroFiles.xcodeproj   # puis ⌘R sur un simulateur iPhone ou iPad
 ```
 
-Tests du cœur métier (sans simulateur) :
+Tests du cœur métier (sans simulateur, aussi sous Linux) :
 
 ```bash
-cd Packages/AeroKit && swift test
+cd Packages/AeroKit && swift test     # 24 tests Swift Testing
 ```
 
 En build *Debug*, un contenu de démonstration est créé dans le dossier Documents de l'app
@@ -45,15 +45,21 @@ AeroFiles/                      App SwiftUI (iOS 26)
 │   ├── Categories/             Regroupement transversal par type
 │   ├── Cleaning/               Gros fichiers, doublons exacts, fichiers anciens — confirmation explicite
 │   ├── Search/                 Recherche globale par nom/extension + catégories, recherches récentes
-│   ├── Operations/             Journal des opérations, feuille de conflit
+│   ├── Operations/             File des opérations, feuille de conflit
+│   ├── Documents/              Routage d'ouverture, lecteur PDF (PDFKit), outils PDF, contenu d'archive
+│   ├── Storage/                Carte du stockage (treemap interactive)
+│   ├── Organize/               Favoris, Drop Zone, Historique (AERO Timeline)
 │   └── Settings/               AERO Pro, confidentialité, emplacements
 └── Store/ProStore.swift        StoreKit 2 (produits, achat, restauration, droits)
 
 Packages/AeroKit/               Cœur métier Swift pur (aucune dépendance UI), testé
 ├── Models/                     FileItem, FileCategory, SortOptions, FileFilter
 ├── Navigation/                 NavigationHistory (retour / avance / parent / fil d'Ariane)
-├── Operations/                 FileOperationEngine (actor) : copie, déplacement, suppression, duplication
-└── Services/                   FileSystemService (NSFileCoordinator), bookmarks, StorageScanner, DuplicateFinder
+├── Operations/                 FileOperationEngine (actor) : copie, déplacement, suppression, duplication, ZIP
+├── Archives/                   ArchiveService (ZIPFoundation) : lister, compresser, extraire
+├── Storage/                    Treemap squarifiée, SizeNode (tailles récursives)
+├── History/                    OperationLogStore (historique persistant JSON)
+└── Services/                   FileSystemService (NSFileCoordinator), bookmarks, favoris, StorageScanner, DuplicateFinder
 ```
 
 ### Correspondance avec le cahier des charges (MVP – P0)
@@ -74,8 +80,21 @@ Packages/AeroKit/               Cœur métier Swift pur (aucune dépendance UI),
 | Glisser-déposer | `draggable` / `dropDestination` sur dossiers et panneaux |
 | Accessibilité | VoiceOver (libellés, traits), Dynamic Type (polices système), *Réduire les animations* (fond figé), *Réduire la transparence* (repli opaque) |
 
-En avance sur la V1 : gros fichiers, doublons exacts (SHA-256 par blocs, regroupement par taille d'abord),
-nettoyage guidé, propriétés.
+### V1 – P1 (livrée)
+
+| Exigence | Implémentation |
+|---|---|
+| Analyse du stockage accessible, gros fichiers, doublons exacts | `StorageScanner`, `DuplicateFinder` (taille puis SHA-256 par blocs) |
+| Treemap | `StorageMapView` : tuiles proportionnelles, navigation dans les dossiers, légende, ouverture des fichiers |
+| Nettoyage guidé | `CleaningView` : seuils configurables, confirmation listant chaque élément, espace libéré journalisé |
+| Archives | Compresser (un ou plusieurs éléments → `.zip`), voir le contenu **avant** extraction, extraire sans écraser |
+| PDF | Lecteur PDFKit : miniatures, n° de page, recherche avec résultats surlignés, surlignage annotable, extraction de pages, fusion de plusieurs PDF |
+| Propriétés avancées | Taille récursive des dossiers, dates, emplacement |
+| Favoris | Dossiers et fichiers épinglés (bookmarks) : accueil, menu des emplacements, menu contextuel |
+| Drop Zone | Zone de préparation multi-dossiers (menu contextuel, glisser-déposer) puis copie/déplacement groupé |
+| Historique des opérations | AERO Timeline persistant, groupé par jour, total d'espace libéré par les nettoyages |
+
+Ouverture des fichiers : PDF → lecteur AERO, ZIP → contenu de l'archive, autres formats → Quick Look.
 
 ### Choix de design
 
@@ -88,14 +107,14 @@ nettoyage guidé, propriétés.
 
 Recommandation marquée ★.
 
-**1. Ordre de développement après le MVP**
-- ★ A. V1 « Stockage » : treemap interactive, archives ZIP (création/extraction), lecteur PDF (PDFKit), favoris, Drop Zone, historique.
-- B. Cloud d'abord (Google Drive / OneDrive / Dropbox via SDK officiels).
-- C. Vault d'abord (CryptoKit AES-GCM + Face ID via LocalAuthentication, clé dans le Keychain).
+**1. Ordre de développement après la V1**
+- ★ A. AERO Vault (CryptoKit AES-GCM, Face ID via LocalAuthentication, clé dans le Keychain, verrouillage auto).
+- B. Workspace & sessions + dossiers intelligents (recherches enregistrées).
+- C. Cloud / réseau (voir point 3).
+- D. OCR + recherche dans le contenu (Vision + index SwiftData).
 
-**2. Archives**
-- ★ A. ZIP uniquement via [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) (MIT, Swift pur).
-- B. ZIP + RAR/7z via libarchive (plus de formats, licence et taille à évaluer).
+**2. Archives** — retenu : ZIP via [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) (MIT).
+RAR/7z via libarchive restent possibles plus tard.
 
 **3. Connecteurs réseau / cloud**
 - ★ A. S'appuyer d'abord sur les *File Providers* déjà visibles dans Fichiers (iCloud Drive, Google Drive, OneDrive installés) via le sélecteur — zéro SDK.

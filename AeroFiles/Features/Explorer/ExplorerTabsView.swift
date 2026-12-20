@@ -74,6 +74,13 @@ struct ExplorerTabsView: View {
                     if let pane = model.selectedExplorerTab { model.switchLocation(of: pane, to: location) }
                 }
             }
+            if !model.favorites.filter(\.isDirectory).isEmpty {
+                Section("Favoris") {
+                    ForEach(model.favorites.filter(\.isDirectory)) { favorite in
+                        Button(favorite.name, systemImage: "star.fill") { model.openFavoriteFolder(favorite) }
+                    }
+                }
+            }
             Divider()
             Button("Ajouter un dossier…", systemImage: "folder.badge.plus") { showFolderPicker = true }
         } label: {

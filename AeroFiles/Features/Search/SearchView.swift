@@ -68,7 +68,7 @@ struct SearchView: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
-            .quickLookPreview($previewURL, in: results.map(\.url))
+            .filePresenter($previewURL, in: results.map(\.url))
         }
     }
 

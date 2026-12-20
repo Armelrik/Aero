@@ -47,6 +47,12 @@ struct SettingsView: View {
                     .font(.footnote)
             }
 
+            Section("Activité") {
+                NavigationLink { HistoryView() } label: {
+                    Label("Historique AERO", systemImage: "clock.arrow.circlepath")
+                }
+            }
+
             Section("Emplacements autorisés") {
                 ForEach(model.locations) { location in
                     Label(location.name, systemImage: location.systemImage)

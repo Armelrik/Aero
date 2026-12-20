@@ -7,6 +7,7 @@ struct PaneHeaderView: View {
     @Bindable var pane: PaneModel
     var onNewFolder: () -> Void
     var onFilters: () -> Void
+    @State private var showDropZone = false
 
     var body: some View {
         GlassEffectContainer(spacing: 6) {
@@ -30,10 +31,26 @@ struct PaneHeaderView: View {
                     .accessibilityLabel("Coller ici")
                 }
 
+                if !model.dropZone.isEmpty {
+                    Button { showDropZone = true } label: {
+                        Image(systemName: "tray.full.fill").padding(10)
+                            .overlay(alignment: .topTrailing) {
+                                Text("\(model.dropZone.count)").font(.caption2.bold())
+                                    .padding(3).background(Aero.lime, in: .circle).foregroundStyle(.black)
+                            }
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Drop Zone, \(model.dropZone.count) élément(s)")
+                }
+
                 optionsMenu
             }
         }
         .foregroundStyle(.white)
+        .sheet(isPresented: $showDropZone) {
+            DropZoneView(destination: pane.history.current)
+                .presentationDetents([.medium, .large])
+        }
     }
 
     private func navButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {

@@ -1,6 +1,8 @@
 import SwiftUI
 import AeroKit
 
+enum CleaningDestination: Hashable { case map, history }
+
 /// Nettoyage guidé : gros fichiers, doublons exacts, fichiers anciens.
 /// Rien n'est supprimé sans confirmation explicite listant chaque élément (§6 Garde-fous).
 struct CleaningView: View {
@@ -34,6 +36,20 @@ struct CleaningView: View {
                 Section { summary }
                     .listRowBackground(Color.clear)
 
+                Section {
+                    NavigationLink(value: CleaningDestination.map) {
+                        Label("Carte du stockage", systemImage: "square.grid.3x3.square")
+                    }
+                    NavigationLink(value: CleaningDestination.history) {
+                        Label {
+                            Text(model.totalFreedBytes > 0
+                                 ? "Historique • \(ByteFormatting.string(model.totalFreedBytes)) libérés"
+                                 : "Historique des nettoyages")
+                        } icon: { Image(systemName: "clock.arrow.circlepath") }
+                    }
+                }
+                .listRowBackground(Color.white.opacity(0.06))
+
                 section("Gros fichiers", systemImage: "externaldrive.fill.badge.exclamationmark", items: largeFiles,
                         extra: AnyView(thresholdPicker))
                 section("Doublons exacts (copies)", systemImage: "doc.on.doc.fill", items: duplicateCopies)
@@ -49,6 +65,12 @@ struct CleaningView: View {
             .listStyle(.insetGrouped)
             .aeroScreen()
             .navigationTitle("Nettoyage")
+            .navigationDestination(for: CleaningDestination.self) { destination in
+                switch destination {
+                case .map: StorageMapView()
+                case .history: HistoryView()
+                }
+            }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { OperationsToolbarButton() } }
             .refreshable { await model.scan() }
             .safeAreaInset(edge: .bottom) {
@@ -63,7 +85,7 @@ struct CleaningView: View {
             .confirmationDialog("Supprimer \(selectedItems.count) élément(s) ?", isPresented: $showConfirmation,
                                 titleVisibility: .visible) {
                 Button("Supprimer définitivement \(ByteFormatting.string(selectedBytes))", role: .destructive) {
-                    model.delete(selectedItems.map(\.url))
+                    model.delete(selectedItems.map(\.url), fromCleaning: true, bytes: selectedBytes)
                     selected.removeAll()
                 }
             } message: {

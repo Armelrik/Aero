@@ -7,13 +7,18 @@ import AeroKit
 final class OperationRecord: Identifiable {
     let id: UUID
     let request: FileOperationRequest
+    let origin: OperationLogEntry.Origin
+    /// Octets concernés, connus à l'avance (ex. sélection du nettoyage).
+    let knownBytes: Int64
     let createdAt = Date()
     var state: OperationState = .pending
     var report: OperationReport?
 
-    init(request: FileOperationRequest) {
+    init(request: FileOperationRequest, origin: OperationLogEntry.Origin = .user, knownBytes: Int64 = 0) {
         self.id = request.id
         self.request = request
+        self.origin = origin
+        self.knownBytes = knownBytes
     }
 }
 
@@ -31,7 +36,7 @@ struct PendingConflict: Identifiable {
 final class OperationCenter {
     private(set) var records: [OperationRecord] = []
     var pendingConflict: PendingConflict?
-    var onOperationFinished: (() -> Void)?
+    var onOperationFinished: ((OperationRecord) -> Void)?
 
     private let engine = FileOperationEngine()
     private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -51,8 +56,8 @@ final class OperationCenter {
         return running.isEmpty ? 0 : running.reduce(0, +) / Double(running.count)
     }
 
-    func enqueue(_ request: FileOperationRequest) {
-        let record = OperationRecord(request: request)
+    func enqueue(_ request: FileOperationRequest, origin: OperationLogEntry.Origin = .user, knownBytes: Int64 = 0) {
+        let record = OperationRecord(request: request, origin: origin, knownBytes: knownBytes)
         records.insert(record, at: 0)
         let previous = lastTask
         let task = Task { [weak self] in
@@ -84,7 +89,7 @@ final class OperationCenter {
         defer {
             tasks[record.id] = nil
             stickyResolution[record.id] = nil
-            onOperationFinished?()
+            onOperationFinished?(record)
         }
         guard !Task.isCancelled, record.state == .pending else {
             record.state = .cancelled

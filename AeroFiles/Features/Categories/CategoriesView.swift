@@ -83,6 +83,6 @@ struct CategoryFilesView: View {
         }
         .navigationTitle(category.title)
         .searchable(text: $query, prompt: "Rechercher dans \(category.title)")
-        .quickLookPreview($previewURL, in: visible.map(\.url))
+        .filePresenter($previewURL, in: visible.map(\.url))
     }
 }
