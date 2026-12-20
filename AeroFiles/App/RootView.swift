@@ -1,0 +1,50 @@
+import SwiftUI
+import AeroKit
+
+/// Navigation globale : barre d'onglets (iPhone) / barre latérale adaptable (iPad).
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(OperationCenter.self) private var operations
+
+    var body: some View {
+        @Bindable var model = model
+        @Bindable var operations = operations
+
+        TabView(selection: $model.selectedTab) {
+            Tab("Accueil", systemImage: "house.fill", value: AppTab.home) {
+                HomeView()
+            }
+            Tab("Explorer", systemImage: "folder.fill", value: AppTab.explorer) {
+                ExplorerTabsView()
+            }
+            Tab("Double panneau", systemImage: "rectangle.split.2x1.fill", value: AppTab.dualPane) {
+                DualPaneView()
+            }
+            Tab("Catégories", systemImage: "square.grid.2x2.fill", value: AppTab.categories) {
+                CategoriesView()
+            }
+            Tab("Nettoyage", systemImage: "sparkles", value: AppTab.cleaning) {
+                CleaningView()
+            }
+            Tab(value: AppTab.search, role: .search) {
+                SearchView()
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(item: $operations.pendingConflict) { pending in
+            ConflictSheet(pending: pending)
+                .presentationDetents([.medium])
+                .interactiveDismissDisabled()
+        }
+        .alert(
+            "AERO Files",
+            isPresented: Binding(get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } }),
+            presenting: model.alertMessage
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message)
+        }
+    }
+}
