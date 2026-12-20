@@ -167,6 +167,9 @@ struct HomeView: View {
                 NavigationLink { HistoryView() } label: {
                     toolLabel("Historique", systemImage: "clock.arrow.circlepath")
                 }
+                NavigationLink { VaultView() } label: {
+                    toolLabel("Vault", systemImage: "lock.shield.fill")
+                }
             }
             .buttonStyle(.glass)
         }

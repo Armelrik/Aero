@@ -45,6 +45,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSFaceIDUsageDescription: "AERO Files utilise Face ID pour déverrouiller votre coffre privé AERO Vault."
+        # Chiffrement limité à la protection des données de l'utilisateur : exemption à confirmer dans App Store Connect.
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

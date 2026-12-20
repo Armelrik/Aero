@@ -39,6 +39,7 @@ final class AppModel {
     /// Message d'erreur présenté en alerte globale.
     var alertMessage: String?
     let operations = OperationCenter()
+    let vault = VaultModel()
 
     private(set) var storageReport: StorageReport?
     private(set) var duplicateGroups: [DuplicateFinder.Group] = []
@@ -52,6 +53,10 @@ final class AppModel {
     init() {
         operations.onOperationFinished = { [weak self] record in
             self?.operationFinished(record)
+        }
+        vault.onOriginalsRemoved = { [weak self] in
+            self?.reloadAllPanes()
+            self?.scheduleRescan()
         }
     }
 

@@ -40,6 +40,12 @@ I = {
  'scissors': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
  'share': '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/>',
  'trash': '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
+ 'lockshield': '<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z" fill="currentColor" stroke="none"/><rect x="9" y="10.5" width="6" height="5" rx="1" fill="#05301f" stroke="none"/><path d="M10.3 10.5V9a1.7 1.7 0 0 1 3.4 0v1.5" stroke="#05301f" stroke-width="1.4"/>',
+ 'faceid': '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 9v1.5M15 9v1.5M12 9v4h-1M9.5 16a4 4 0 0 0 5 0"/>',
+ 'lock': '<rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" stroke="none"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ 'timer': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M10 2h4"/>',
+ 'cloudx': '<path d="M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"/><path d="M12 10v3M12 15.5v.5"/>',
+ 'plus': '<path d="M12 5v14M5 12h14"/>',
  'drive': '<rect x="3" y="12" width="18" height="8" rx="2"/><path d="M5 12 7 4h10l2 8"/><circle cx="17" cy="16" r="1" fill="currentColor"/>',
 }
 def ic(name, size=22, color=None, **kw):
@@ -128,7 +134,7 @@ def home():
         f'<div class="ctile glass" style="--t:{CAT[c][2]}">{badge(c, 40)}<b>{CAT[c][0]}</b><small>{v}</small></div>' for c, v in cats) + '</div>'
     quick = f'''<div class="card glass tint-lime qa">{ic("sparkles",28,"#94e345")}<div><b>Nettoyage intelligent</b><small>2,4 Mo de doublons libérables</small></div><span class="chev">{svg(I["chev"],16)}</span></div>'''
     tools = '<div class="tools">' + ''.join(f'<div class="tool glass">{svg(I[n],22)}<small>{l}</small></div>'
-             for n, l in [('map', 'Carte'), ('tray', 'Drop Zone'), ('clock', 'Historique')]) + '</div>'
+             for n, l in [('map', 'Carte'), ('tray', 'Drop Zone'), ('clock', 'Historique'), ('lockshield', 'Vault')]) + '</div>'
     fav = f'''<div class="sh">{ic("folder",18,"#94e345")}<b>Favoris</b></div><div class="chips">
 <div class="chip glass">{svg(I["folder"],16)} Travail</div><div class="chip glass">{svg(I["doc"],16)} Cahier_des_charges.pdf</div></div>'''
     return page(storage + grid + quick + tools + fav, 0, 'Accueil', trailing=cb('list') + cb('gear'))
@@ -238,10 +244,34 @@ def storage_map():
     leg = '<div class="leg2">' + ''.join(
         f'<div><i style="background:{col(n,d)}"></i><span>{n}</span><span class="sp"></span><span class="sec">{v/total*100:.0f} %</span><b>{fmt(v)}</b></div>'
         for n, v, d in items) + '</div>'
-    return page(crumb + tm + leg, None, back='Carte du stockage', trailing=cb('drive'))
+    return page(crumb + tm + leg, 0, back='Carte du stockage', trailing=cb('drive'))
+
+# ---------- 8. Vault verrouillé ----------
+def vault_locked():
+    feats = [('lock', "Chiffrement AES-256 de chaque fichier et de leurs noms, sur l'appareil."),
+             ('faceid', "Clé gardée dans le trousseau, accessible seulement après Face ID."),
+             ('timer', "Verrouillage automatique à la mise en arrière-plan et après inactivité."),
+             ('cloudx', "Non sauvegardé dans iCloud : exportez ce que vous voulez conserver avant de changer d'appareil.")]
+    body = (f'<div class="vlock"><div class="vshield glass tint-em">{ic("lockshield",64,"#94e345")}</div>'
+            f'<h2 class="vt">AERO Vault</h2><small class="vs">Votre coffre est verrouillé.</small>'
+            f'<div class="primary inline">{svg(I["faceid"],22)} Déverrouiller avec Face ID</div>'
+            f'<div class="card glass vfeat">' + ''.join(f'<div>{ic(n,20,"#94e345")}<span>{t}</span></div>' for n, t in feats)
+            + '</div></div>')
+    return page(body, 0, back='AERO Vault')
+
+# ---------- 9. Vault déverrouillé ----------
+def vault_unlocked():
+    head = (f'<div class="group vh">{ic("lockshield",20,"#94e345")} <span>3 élément(s) • 7,9 Mo</span>'
+            f'<span class="sp"></span><small class="sec">Verrou : 5 min</small></div>')
+    rows = [row(file_icon('pdf'), 'Contrat de bail.pdf', '1,2 Mo • 18 déc. 2026 à 14:32'),
+            row(file_icon('zip'), 'Papiers identité.zip', '4,3 Mo • 12 déc. 2026 à 09:10'),
+            row(file_icon('jpg'), 'Carte vitale.jpg', '2,4 Mo • 3 déc. 2026 à 19:45')]
+    tb = cb('timer') + cb('plus') + cb('lock')
+    return page(head + f'<div class="panel list">{"".join(rows)}</div>', 0, back='AERO Vault', trailing=tb)
 
 SCREENS = {'01-accueil': home, '02-explorateur': explorer, '03-explorateur-selection': explorer_travail,
-           '04-double-panneau': dual, '05-categories': categories, '06-nettoyage': cleaning, '07-carte-du-stockage': storage_map}
+           '04-double-panneau': dual, '05-categories': categories, '06-nettoyage': cleaning, '07-carte-du-stockage': storage_map,
+           '08-vault-verrouille': vault_locked, '09-vault-deverrouille': vault_unlocked}
 for name, fn in SCREENS.items():
     open(f'{name}.html', 'w').write(fn())
 print('ok', len(SCREENS))

@@ -10,6 +10,7 @@ struct AeroFilesApp: App {
             RootView()
                 .environment(model)
                 .environment(model.operations)
+                .environment(model.vault)
                 .environment(store)
                 .preferredColorScheme(.dark)
                 .tint(Aero.lime)

@@ -87,6 +87,7 @@ struct FileGridCell: View {
 /// Barre d'actions groupées en mode sélection.
 struct SelectionActionBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(VaultModel.self) private var vault
     let pane: PaneModel
     var onDelete: () -> Void
 
@@ -107,6 +108,10 @@ struct SelectionActionBar: View {
                     Button("Ajouter à la Drop Zone", systemImage: "tray.and.arrow.down") {
                         model.addToDropZone(urls)
                         pane.endSelection()
+                    }
+                    Button("Déplacer dans le Vault", systemImage: "lock.shield") {
+                        pane.endSelection()
+                        Task { await vault.moveIntoVault(urls) }
                     }
                     if urls.count > 1, urls.allSatisfy({ $0.pathExtension.lowercased() == "pdf" }) {
                         Button("Fusionner les PDF", systemImage: "doc.on.doc.fill") { mergePDFs() }

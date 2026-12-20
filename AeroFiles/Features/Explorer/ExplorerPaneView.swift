@@ -5,6 +5,7 @@ import AeroKit
 /// Panneau d'exploration réutilisable : onglet de l'explorateur ou moitié du double panneau.
 struct ExplorerPaneView: View {
     @Environment(AppModel.self) private var model
+    @Environment(VaultModel.self) private var vault
     @Bindable var pane: PaneModel
     /// Panneau actif (source) dans le double panneau.
     var isActive = false
@@ -170,6 +171,9 @@ struct ExplorerPaneView: View {
             model.toggleFavorite(item, in: pane.location)
         }
         Button("Ajouter à la Drop Zone", systemImage: "tray.and.arrow.down") { model.addToDropZone([item.url]) }
+        Button("Déplacer dans le Vault", systemImage: "lock.shield") {
+            Task { await vault.moveIntoVault([item.url]) }
+        }
         Divider()
         ShareLink(item: item.url) { Label("Partager", systemImage: "square.and.arrow.up") }
         Button("Propriétés", systemImage: "info.circle") { propertiesItem = item }

@@ -23,7 +23,7 @@ open AeroFiles.xcodeproj   # puis ⌘R sur un simulateur iPhone ou iPad
 Tests du cœur métier (sans simulateur, aussi sous Linux) :
 
 ```bash
-cd Packages/AeroKit && swift test     # 24 tests Swift Testing
+cd Packages/AeroKit && swift test     # 35 tests Swift Testing
 ```
 
 En build *Debug*, un contenu de démonstration est créé dans le dossier Documents de l'app
@@ -49,6 +49,7 @@ AeroFiles/                      App SwiftUI (iOS 26)
 │   ├── Documents/              Routage d'ouverture, lecteur PDF (PDFKit), outils PDF, contenu d'archive
 │   ├── Storage/                Carte du stockage (treemap interactive)
 │   ├── Organize/               Favoris, Drop Zone, Historique (AERO Timeline)
+│   ├── Vault/                  AERO Vault : Keychain + Face ID, modèle, écrans
 │   └── Settings/               AERO Pro, confidentialité, emplacements
 └── Store/ProStore.swift        StoreKit 2 (produits, achat, restauration, droits)
 
@@ -59,6 +60,7 @@ Packages/AeroKit/               Cœur métier Swift pur (aucune dépendance UI),
 ├── Archives/                   ArchiveService (ZIPFoundation) : lister, compresser, extraire
 ├── Storage/                    Treemap squarifiée, SizeNode (tailles récursives)
 ├── History/                    OperationLogStore (historique persistant JSON)
+├── Vault/                      VaultCipher (format chiffré par blocs), VaultStore (coffre)
 └── Services/                   FileSystemService (NSFileCoordinator), bookmarks, favoris, StorageScanner, DuplicateFinder
 ```
 
@@ -94,6 +96,23 @@ Packages/AeroKit/               Cœur métier Swift pur (aucune dépendance UI),
 | Drop Zone | Zone de préparation multi-dossiers (menu contextuel, glisser-déposer) puis copie/déplacement groupé |
 | Historique des opérations | AERO Timeline persistant, groupé par jour, total d'espace libéré par les nettoyages |
 
+### AERO Vault (V2 – livré en avance)
+
+| Exigence (§9) | Implémentation |
+|---|---|
+| Espace privé interne | `Application Support/AeroFiles/Vault` : invisible dans l'app Fichiers, exclu des sauvegardes |
+| Face ID / Touch ID ou code de secours | `LAPolicy.deviceOwnerAuthentication` (biométrie, repli sur le code de l'appareil) |
+| Chiffrement au repos | AES-256-GCM par blocs de 1 Mo ; clé par fichier dérivée par HKDF-SHA256 ; index et bloc final authentifiés (modification, inversion, troncature détectées) ; **noms de fichiers chiffrés** dans un manifeste ; protection des données iOS `.complete` en plus |
+| Gestion prudente des clés | Clé maîtresse 256 bits générée sur l'appareil, Keychain `WhenPasscodeSetThisDeviceOnly` + `.userPresence` : jamais synchronisée, illisible sans authentification |
+| Verrouillage automatique | À la mise en arrière-plan + après inactivité (arrière-plan seul / 1 / 5 / 15 min) ; copies d'aperçu effacées ; contenu masqué dans le sélecteur d'apps |
+| Export avec confirmation | Copie déchiffrée vers un emplacement choisi, avertissement de perte de protection |
+
+Entrées : bouton « + » du Vault (sélecteur iOS), « Déplacer dans le Vault » dans l'explorateur (élément ou sélection).
+Les dossiers sont archivés en ZIP avant chiffrement. L'original n'est supprimé qu'**après** un chiffrement réussi.
+
+⚠️ Conséquence assumée du choix « clé sur cet appareil uniquement » : si le code de l'appareil est supprimé,
+ou après restauration sur un autre iPhone, le coffre devient illisible. L'app le détecte et propose de le réinitialiser.
+
 Ouverture des fichiers : PDF → lecteur AERO, ZIP → contenu de l'archive, autres formats → Quick Look.
 
 ### Choix de design
@@ -107,11 +126,15 @@ Ouverture des fichiers : PDF → lecteur AERO, ZIP → contenu de l'archive, aut
 
 Recommandation marquée ★.
 
-**1. Ordre de développement après la V1**
-- ★ A. AERO Vault (CryptoKit AES-GCM, Face ID via LocalAuthentication, clé dans le Keychain, verrouillage auto).
-- B. Workspace & sessions + dossiers intelligents (recherches enregistrées).
-- C. Cloud / réseau (voir point 3).
-- D. OCR + recherche dans le contenu (Vision + index SwiftData).
+**1. Ordre de développement après le Vault**
+- ★ A. Workspace & sessions + dossiers intelligents (recherches enregistrées).
+- B. Cloud / réseau (voir point 3).
+- C. OCR + recherche dans le contenu (Vision + index SwiftData).
+
+**Vault — évolutions possibles**
+- ★ Clé de secours : phrase de récupération affichée une fois, pour survivre à un changement d'appareil.
+- Code propre au Vault (distinct du code de l'iPhone) ; sous-dossiers dans le coffre ; leurre « coffre vide ».
+- Réserver le Vault à AERO Pro, ou offrir 10 éléments en version gratuite.
 
 **2. Archives** — retenu : ZIP via [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) (MIT).
 RAR/7z via libarchive restent possibles plus tard.

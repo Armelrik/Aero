@@ -47,6 +47,12 @@ struct SettingsView: View {
                     .font(.footnote)
             }
 
+            Section("AERO Vault") {
+                NavigationLink { VaultView() } label: {
+                    Label("Ouvrir le Vault", systemImage: "lock.shield.fill")
+                }
+            }
+
             Section("Activité") {
                 NavigationLink { HistoryView() } label: {
                     Label("Historique AERO", systemImage: "clock.arrow.circlepath")

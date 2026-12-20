@@ -5,6 +5,8 @@ import AeroKit
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(OperationCenter.self) private var operations
+    @Environment(VaultModel.self) private var vault
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var model = model
@@ -31,6 +33,10 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // §9 : verrouillage du Vault dès la mise en arrière-plan.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { vault.lock() }
+        }
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(item: $operations.pendingConflict) { pending in
             ConflictSheet(pending: pending)
