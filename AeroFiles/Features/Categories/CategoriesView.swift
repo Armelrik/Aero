@@ -42,7 +42,7 @@ private struct CategoryRow: View {
             CategoryBadge(category: stats.category)
             VStack(alignment: .leading, spacing: 2) {
                 Text(stats.category.title).font(.headline)
-                Text("\(stats.fileCount) fichiers • \(ByteFormatting.string(stats.totalBytes))")
+                Text("\(stats.fileCount) \(stats.fileCount > 1 ? "fichiers" : "fichier") • \(ByteFormatting.string(stats.totalBytes))")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
             Spacer()
