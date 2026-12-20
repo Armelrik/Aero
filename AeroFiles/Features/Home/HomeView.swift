@@ -5,7 +5,6 @@ import AeroKit
 /// Accueil : tableau de bord du stockage, catégories, analyse rapide, emplacements (§2).
 struct HomeView: View {
     @Environment(AppModel.self) private var model
-    @State private var showFolderPicker = false
     @State private var showDropZone = false
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 12)]
@@ -36,9 +35,6 @@ struct HomeView: View {
             .sheet(isPresented: $showDropZone) {
                 DropZoneView(destination: model.selectedExplorerTab?.history.current)
                     .presentationDetents([.medium, .large])
-            }
-            .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { model.addPickedFolder(url) }
             }
         }
     }
@@ -220,12 +216,16 @@ struct HomeView: View {
                 }
             }
             Button {
-                showFolderPicker = true
+                model.showFolderPicker = true
             } label: {
                 Label("Ajouter un dossier (iCloud Drive, clé USB, fournisseur…)", systemImage: "plus")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
+            Text("iOS ne laisse aucune app parcourir tout l'iPhone : ajoutez ici les dossiers à gérer (Sur mon iPhone, Téléchargements, iCloud Drive, clé USB…). AERO Files s'en souvient.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

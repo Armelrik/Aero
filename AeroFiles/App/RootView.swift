@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import AeroKit
 
 /// Navigation globale : barre d'onglets (iPhone) / barre latérale adaptable (iPad).
@@ -42,6 +43,12 @@ struct RootView: View {
             ConflictSheet(pending: pending)
                 .presentationDetents([.medium])
                 .interactiveDismissDisabled()
+        }
+        .fileImporter(isPresented: $model.showFolderPicker, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url): model.addPickedFolder(url)
+            case .failure(let error): model.alertMessage = error.localizedDescription
+            }
         }
         .alert(
             "AERO Files",

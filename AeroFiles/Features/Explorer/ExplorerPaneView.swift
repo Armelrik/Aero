@@ -82,6 +82,16 @@ struct ExplorerPaneView: View {
             } actions: {
                 Button("Réessayer") { pane.reload() }.buttonStyle(.glass)
             }
+        } else if pane.items.isEmpty, pane.filter.isEmpty, pane.location.kind == .appDocuments,
+                  pane.history.current.standardizedFileURL == pane.history.root {
+            ContentUnavailableView {
+                Label("Ajoutez vos dossiers", systemImage: "folder.badge.plus")
+            } description: {
+                Text("iOS ne permet à aucune app de parcourir tout l'iPhone. Choisissez les dossiers à gérer : Sur mon iPhone, Téléchargements, iCloud Drive, clé USB… Ce dossier-ci est celui d'AERO Files, visible aussi dans l'app Fichiers.")
+            } actions: {
+                Button("Ajouter un dossier", systemImage: "plus") { model.showFolderPicker = true }
+                    .buttonStyle(.glassProminent)
+            }
         } else if pane.items.isEmpty {
             ContentUnavailableView(
                 pane.filter.isEmpty ? "Dossier vide" : "Aucun résultat",

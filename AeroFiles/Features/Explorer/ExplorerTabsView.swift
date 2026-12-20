@@ -5,7 +5,6 @@ import AeroKit
 /// Explorateur multi-onglets : chaque onglet conserve son emplacement et son état (§4).
 struct ExplorerTabsView: View {
     @Environment(AppModel.self) private var model
-    @State private var showFolderPicker = false
 
     var body: some View {
         NavigationStack {
@@ -25,9 +24,6 @@ struct ExplorerTabsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { locationMenu }
                 ToolbarItem(placement: .topBarTrailing) { OperationsToolbarButton() }
-            }
-            .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { model.addPickedFolder(url) }
             }
         }
     }
@@ -82,7 +78,7 @@ struct ExplorerTabsView: View {
                 }
             }
             Divider()
-            Button("Ajouter un dossier…", systemImage: "folder.badge.plus") { showFolderPicker = true }
+            Button("Ajouter un dossier…", systemImage: "folder.badge.plus") { model.showFolderPicker = true }
         } label: {
             Image(systemName: "externaldrive")
         }

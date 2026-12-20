@@ -38,6 +38,8 @@ final class AppModel {
     @ObservationIgnored private var favoriteURLs: [UUID: URL] = [:]
     /// Message d'erreur présenté en alerte globale.
     var alertMessage: String?
+    /// Sélecteur de dossiers iOS unique pour toute l'app (Accueil, Explorateur, écran vide).
+    var showFolderPicker = false
     let operations = OperationCenter()
     let vault = VaultModel()
 
@@ -91,7 +93,7 @@ final class AppModel {
         }
         let onDevice = SavedLocation(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-            name: UIDevice.current.userInterfaceIdiom == .pad ? "Sur l'iPad" : "Sur l'iPhone",
+            name: "Dossier AERO Files",
             kind: .appDocuments
         )
         locations = [onDevice] + stored
