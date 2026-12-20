@@ -94,6 +94,15 @@ public struct OperationProgress: Sendable, Equatable {
     public var totalItems: Int
     public var currentItemName: String?
 
+    public init(completedBytes: Int64 = 0, totalBytes: Int64 = 0, completedItems: Int = 0,
+                totalItems: Int = 0, currentItemName: String? = nil) {
+        self.completedBytes = completedBytes
+        self.totalBytes = totalBytes
+        self.completedItems = completedItems
+        self.totalItems = totalItems
+        self.currentItemName = currentItemName
+    }
+
     public var fraction: Double {
         if totalBytes > 0 { return min(1, Double(completedBytes) / Double(totalBytes)) }
         return totalItems > 0 ? Double(completedItems) / Double(totalItems) : 0
