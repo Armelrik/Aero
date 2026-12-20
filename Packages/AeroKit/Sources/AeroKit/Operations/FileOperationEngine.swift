@@ -159,7 +159,7 @@ public actor FileOperationEngine {
             at: url, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]
         ) else { return 0 }
         var total: Int64 = 0
-        for case let child as URL in enumerator {
+        while let child = enumerator.nextObject() as? URL {
             let childValues = try? child.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
             if childValues?.isDirectory != true { total += Int64(childValues?.fileSize ?? 0) }
         }

@@ -82,7 +82,7 @@ public enum ArchiveService {
                       let enumerator = FileManager.default.enumerator(at: source, includingPropertiesForKeys: nil)
                 else { continue }
                 let basePath = base.standardizedFileURL.path
-                for case let child as URL in enumerator {
+                while let child = enumerator.nextObject() as? URL {
                     if Task.isCancelled { throw CancellationError() }
                     let relative = String(child.standardizedFileURL.path.dropFirst(basePath.count + 1))
                     try archive.addEntry(with: relative, relativeTo: base, compressionMethod: .deflate)

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Disposition « squarified » d'une treemap (Bruls, Huizing, van Wijk) :
 /// des rectangles proportionnels aux tailles, aussi proches que possible du carré (§6).

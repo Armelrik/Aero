@@ -85,7 +85,7 @@ public struct StorageScanner: Sendable {
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
 
-            for case let url as URL in enumerator {
+            while let url = enumerator.nextObject() as? URL {
                 if Task.isCancelled { return report }
                 guard let item = try? FileItem(url: url), !item.isDirectory else { continue }
                 let size = item.size ?? 0
