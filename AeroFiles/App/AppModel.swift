@@ -107,11 +107,20 @@ final class AppModel {
         }
     }
 
+    /// Nom lisible d'un dossier choisi : la racine « Sur mon iPhone » s'appelle
+    /// en interne « File Provider Storage ».
+    static func displayName(forPicked url: URL) -> String {
+        if url.lastPathComponent == "File Provider Storage" {
+            return UIDevice.current.userInterfaceIdiom == .pad ? "Sur mon iPad" : "Sur mon iPhone"
+        }
+        return (try? url.resourceValues(forKeys: [.localizedNameKey]).localizedName) ?? url.lastPathComponent
+    }
+
     /// Ajoute un dossier choisi via le sélecteur iOS (iCloud Drive, fournisseur, clé USB…).
     func addPickedFolder(_ url: URL) {
         do {
             let bookmark = try LocationBookmarks.makeBookmark(for: url)
-            let location = SavedLocation(name: url.lastPathComponent, kind: .userPicked, bookmark: bookmark)
+            let location = SavedLocation(name: Self.displayName(forPicked: url), kind: .userPicked, bookmark: bookmark)
             locations.append(location)
             persistLocations()
             if let resolved = try? self.url(for: location) {

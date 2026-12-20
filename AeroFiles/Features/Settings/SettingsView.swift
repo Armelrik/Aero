@@ -80,7 +80,8 @@ struct SettingsView: View {
                 Link(destination: AppLinks.support) { Label("Assistance", systemImage: "questionmark.circle") }
                 Link(destination: AppLinks.privacy) { Label("Politique de confidentialité", systemImage: "hand.raised") }
                 Link(destination: AppLinks.terms) { Label("Conditions d'utilisation", systemImage: "doc.text") }
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
+                LabeledContent("Éditeur", value: AppInfo.publisher)
+                LabeledContent("Version", value: "\(AppInfo.version) (build \(AppInfo.build))")
             }
         }
         .navigationTitle("Réglages")

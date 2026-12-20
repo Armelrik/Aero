@@ -12,7 +12,7 @@
 | Langue principale | Français (France) ; localisation Anglais (États-Unis) |
 | URL d'assistance | `[URL]/index.html` (page `docs/site/index.html`) |
 | URL de confidentialité | `[URL]/confidentialite.html` (anglais : `privacy.html`) |
-| Copyright | `2026 [Nom de l'éditeur]` |
+| Copyright | `2026 Meltech-France` |
 | Appareils | iPhone et iPad, iOS / iPadOS 26 ou version ultérieure |
 
 ## Confidentialité de l'app (App Store Connect › Confidentialité de l'app)
@@ -76,7 +76,7 @@ Chaque achat nécessite un nom, une description et une capture de l'écran d'ach
 
 ## Liste de contrôle avant soumission
 
-- [ ] Remplacer les champs `[…]` : éditeur, adresse, e-mails, URL, liste des fonctions Pro
+- [ ] Remplacer les champs `[…]` : adresse, e-mails, URL, liste des fonctions Pro
 - [ ] Mettre en ligne `docs/site` (GitHub Pages, Vercel…) et reporter les URL dans la fiche et dans l'app
 - [ ] Décider des fonctions réservées à AERO Pro **et** les bloquer dans le code (la description doit correspondre)
 - [ ] Ajouter un écran d'abonnement conforme (prix, durée, renouvellement, liens Conditions et Confidentialité)
