@@ -1,0 +1,74 @@
+name: iOS build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (IPA non signée)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sélectionner Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$XCODE" ] && sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Générer le projet (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compiler pour iPhone (sans signature)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project AeroFiles.xcodeproj \
+            -scheme AeroFiles \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log
+
+      - name: Résumé des erreurs
+        if: failure()
+        run: |
+          {
+            echo '## Erreurs de compilation'
+            echo '```'
+            grep -E "(error|warning: unreachable)" build.log | grep -E ": error:" | sort -u | head -200
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E ": error:" build.log | sort -u | head -200 || true
+
+      - name: Empaqueter l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AeroFiles.app Payload/
+          zip -qry AeroFiles-unsigned.ipa Payload
+          ls -lh AeroFiles-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AeroFiles-unsigned-ipa
+          path: AeroFiles-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
