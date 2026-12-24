@@ -180,3 +180,18 @@ Les textes de la fiche sont dans `docs/app-store/fields.py` : `python3 fields.py
 ## Licence
 
 GPL-3.0 — voir `LICENSE`.
+
+## Version Android (`android/`)
+
+Application Kotlin + Jetpack Compose, au style Aero assumé : fenêtres en verre teinté (9 couleurs au choix),
+boutons ronds Précédent/Suivant, barre d'adresse à segments, barre de commandes sombre (Organiser, Affichages),
+volet des détails, barre des tâches avec bouton Démarrer, menu Démarrer, fond « aurore ».
+
+- **Accès** : « Accès à tous les fichiers » (Android 11+) ; l'app s'ouvre directement à la racine du stockage interne.
+- **Fonctions** : navigation multi-fenêtres, affichages Détails / Mosaïques / Grandes icônes / Très grandes icônes,
+  tri, recherche, nouveau dossier, renommer, copier/couper/coller (« - Copie »), supprimer, propriétés,
+  ouvrir/partager avec les autres apps, cartes SD, fichiers cachés, extensions.
+- **Build** : chaque push lance `.github/workflows/android-build.yml`, qui produit l'APK (artefact `AeroFiles-android-apk`)
+  et les captures de `docs/screenshots-android/` (Robolectric + Roborazzi, `./gradlew testDebugUnitTest`).
+- **Signature** : `android/app/aero-debug.keystore` est une clé de test publique (mot de passe `android`) ;
+  il faudra une vraie clé, gardée secrète, pour le Play Store.
