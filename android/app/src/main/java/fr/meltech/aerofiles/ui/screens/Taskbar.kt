@@ -234,7 +234,8 @@ fun StartMenu(vm: AppViewModel, onQuit: () -> Unit, onLock: () -> Unit, modifier
                 .padding(start = 6.dp, bottom = 4.dp)
                 .shadow(22.dp, RoundedCornerShape(8.dp))
                 .clip(RoundedCornerShape(8.dp))
-                .aeroGlass(style, 8.dp)
+                .background(Color(0xFF07161A).copy(alpha = 0.88f))
+                .aeroGlass(style.copy(transparent = true), 8.dp)
                 .padding(6.dp)
         ) {
             Row(Modifier.fillMaxSize().padding(top = 26.dp)) {

@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -319,7 +320,7 @@ private fun Breadcrumb(vm: AppViewModel, window: ExplorerWindowState, onEdit: ()
             is Location.Folder -> FolderIcon(18.dp)
         }
         Row(
-            Modifier.weight(1f).horizontalScroll(scroll).padding(start = 2.dp),
+            Modifier.weight(1f).padding(start = 4.dp).clipToBounds().horizontalScroll(scroll),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             segments.forEachIndexed { index, (name, location) ->
@@ -336,7 +337,6 @@ private fun Breadcrumb(vm: AppViewModel, window: ExplorerWindowState, onEdit: ()
                     fontWeight = if (index == segments.lastIndex) FontWeight.Normal else null,
                 )
             }
-            Spacer(Modifier.width(24.dp))
         }
         Box(
             Modifier.size(32.dp).clickable(onClick = onEdit),

@@ -57,7 +57,7 @@ object FileRepository {
             val index = path.indexOf("/Android/data/")
             if (index > 0) roots += File(path.substring(0, index))
         }
-        return roots.filter { it.exists() }.map { root ->
+        return roots.filter { it.exists() }.mapNotNull { root ->
             val stat = runCatching { StatFs(root.absolutePath) }.getOrNull()
             val volume = runCatching { storageManager?.getStorageVolume(root) }.getOrNull()
             val removable = volume?.isRemovable ?: (root != primaryRoot)
@@ -65,6 +65,7 @@ object FileRepository {
                 root == primaryRoot || volume?.isPrimary == true -> "Stockage interne"
                 else -> volume?.getDescription(context) ?: root.name
             }
+            if (root != primaryRoot && (stat?.totalBytes ?: 0L) == 0L) return@mapNotNull null
             VolumeInfo(
                 name = name,
                 path = root.absolutePath,

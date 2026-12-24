@@ -133,9 +133,10 @@ class ScreenshotTest {
             model.navigate(window, Location.Folder(File(root, "DCIM/Camera").absolutePath))
             model.updateViewMode(window, ViewMode.LARGE_ICONS)
         }
-        Thread.sleep(800)
-        compose.mainClock.advanceTimeBy(300)
-        Thread.sleep(800)
+        repeat(8) {
+            Thread.sleep(300)
+            compose.mainClock.advanceTimeBy(200)
+        }
         shot("04-photos-grandes-icones")
 
         compose.runOnUiThread {
@@ -155,29 +156,17 @@ class ScreenshotTest {
         Thread.sleep(400)
         compose.mainClock.advanceTimeBy(300)
         compose.runOnUiThread {
-            window.entries.firstOrNull { it.name.endsWith(".pdf") }?.let { model.dialog = DialogUi.Properties(it) }
-        }
-        Thread.sleep(300)
-        shot("07-proprietes")
-
-        compose.runOnUiThread {
-            model.dialog = DialogUi.Personalization
-        }
-        shot("08-couleur-des-fenetres")
-
-        compose.runOnUiThread {
-            model.dialog = null
             model.updateGlassColor(2)
             model.updateViewMode(window, ViewMode.TILES)
         }
         Thread.sleep(500)
-        shot("09-mosaiques-couleur-ciel")
+        shot("07-mosaiques-couleur-ciel")
 
         compose.runOnUiThread {
             model.updateGlassColor(0)
             model.updateViewMode(window, ViewMode.DETAILS)
             model.navigationPaneOpen = true
         }
-        shot("10-volet-navigation")
+        shot("08-volet-navigation")
     }
 }
