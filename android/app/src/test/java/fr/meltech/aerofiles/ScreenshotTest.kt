@@ -18,6 +18,9 @@ import fr.meltech.aerofiles.ui.DialogUi
 import fr.meltech.aerofiles.ui.Location
 import fr.meltech.aerofiles.ui.ViewMode
 import org.junit.Rule
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.robolectric.shadows.ShadowEnvironment
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -35,8 +38,19 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenshotTest {
 
-    @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var root: File
+
+    /** Prépare le faux stockage avant le lancement de l'activité. */
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(object : ExternalResource() {
+        override fun before() {
+            val dir = java.nio.file.Files.createTempDirectory("sdcard")
+            ShadowEnvironment.setExternalStorageDirectory(dir)
+            fr.meltech.aerofiles.data.FileRepository.accessOverride = true
+            root = seed()
+        }
+    }).around(compose)
 
     private val outDir = File(System.getProperty("aero.screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
 
@@ -93,8 +107,6 @@ class ScreenshotTest {
 
     @Test
     fun screenshots() {
-        fr.meltech.aerofiles.data.FileRepository.accessOverride = true
-        val root = seed()
         compose.mainClock.autoAdvance = false
         compose.mainClock.advanceTimeBy(1200)
         captureScreenRoboImage(File(outDir, "01-demarrage.png").absolutePath)
