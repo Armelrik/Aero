@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="external" path="." />
+    <!-- Cartes SD et autres volumes -->
+    <root-path name="root" path="." />
+</paths>
