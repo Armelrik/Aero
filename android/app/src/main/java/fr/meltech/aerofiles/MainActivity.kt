@@ -27,7 +27,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import fr.meltech.aerofiles.ui.AppViewModel
-import fr.meltech.aerofiles.ui.screens.Desktop
+import fr.meltech.aerofiles.ui.screens.MainScreen
 import fr.meltech.aerofiles.ui.screens.SplashScreen
 import fr.meltech.aerofiles.ui.theme.AeroTheme
 
@@ -42,9 +42,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
-            AeroTheme(vm.glassColorIndex, vm.transparency) {
+            AeroTheme {
                 var splash by rememberSaveable { mutableStateOf(true) }
-                var promptDismissed by rememberSaveable { mutableStateOf(false) }
                 val legacyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                     vm.recheckAccess()
                 }
@@ -52,7 +51,6 @@ class MainActivity : ComponentActivity() {
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.recheckAccess() }
 
                 fun requestAccess() {
-                    promptDismissed = true
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
                         runCatching { startActivity(intent) }.onFailure {
@@ -64,14 +62,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(Modifier.fillMaxSize()) {
-                    Desktop(
-                        vm,
-                        showAccessPrompt = !splash && !vm.hasAccess && !promptDismissed,
-                        onRequestAccess = ::requestAccess,
-                        onDismissAccess = { promptDismissed = true },
-                        onMinimize = { moveTaskToBack(true) },
-                        onQuit = { finish() },
-                    )
+                    MainScreen(vm, onRequestAccess = ::requestAccess)
                     AnimatedVisibility(splash, exit = fadeOut(tween(500))) {
                         SplashScreen { splash = false }
                     }

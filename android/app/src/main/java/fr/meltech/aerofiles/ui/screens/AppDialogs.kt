@@ -1,22 +1,18 @@
 package fr.meltech.aerofiles.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,246 +26,136 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.meltech.aerofiles.BuildConfig
-import fr.meltech.aerofiles.data.FileEntry
+import fr.meltech.aerofiles.R
 import fr.meltech.aerofiles.data.FileRepository
 import fr.meltech.aerofiles.data.formatLongDate
-import fr.meltech.aerofiles.data.formatSize
 import fr.meltech.aerofiles.data.formatSizeWithBytes
 import fr.meltech.aerofiles.data.pluralize
 import fr.meltech.aerofiles.ui.AppViewModel
 import fr.meltech.aerofiles.ui.DialogUi
-import fr.meltech.aerofiles.ui.theme.GlassColors
-import fr.meltech.aerofiles.ui.theme.Vista
-import fr.meltech.aerofiles.ui.vista.AeroDialog
-import fr.meltech.aerofiles.ui.vista.EntryIcon
-import fr.meltech.aerofiles.ui.vista.GroupHeader
-import fr.meltech.aerofiles.ui.vista.VistaButton
-import fr.meltech.aerofiles.ui.vista.VistaCheckbox
-import fr.meltech.aerofiles.ui.vista.VistaProgressBar
-import fr.meltech.aerofiles.ui.vista.VistaTextField
+import fr.meltech.aerofiles.ui.aero.Badge
+import fr.meltech.aerofiles.ui.aero.EntryIcon
+import fr.meltech.aerofiles.ui.aero.GlassButton
+import fr.meltech.aerofiles.ui.aero.GlassDialog
+import fr.meltech.aerofiles.ui.aero.GlassTextField
+import fr.meltech.aerofiles.ui.theme.Aero
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 const val PUBLISHER = "Meltech-France"
 
 @Composable
 fun AppDialogs(vm: AppViewModel) {
     vm.operation?.let { op ->
-        AeroDialog(op.title, onDismiss = {}, footer = if (op.cancelable) {
-            { VistaButton("Annuler") { vm.cancelOperation() } }
-        } else null) {
+        GlassDialog(onDismiss = {}, title = "${op.title} en cours…", buttons = {
+            Spacer(Modifier.weight(1f))
+            GlassButton("Annuler", { vm.cancelOperation() })
+        }) {
             val p = op.progress
-            Text(if (p?.currentName.isNullOrEmpty()) "Préparation…" else "Nom : ${p?.currentName}", fontSize = 14.sp, color = Vista.Text, maxLines = 1)
-            Spacer(Modifier.height(10.dp))
-            VistaProgressBar(if (p == null || p.total == 0) null else p.done.toFloat() / p.total)
-            Spacer(Modifier.height(8.dp))
-            if (p != null) Text("${p.done} sur ${pluralize(p.total, "élément")}", fontSize = 12.sp, color = Vista.TextSecondary)
+            Text(p?.currentName ?: "Préparation…", color = Aero.Secondary, fontSize = 14.sp, maxLines = 1)
+            if (p != null && p.total > 0) {
+                LinearProgressIndicator(
+                    progress = { p.done.toFloat() / p.total },
+                    color = Aero.Lime, trackColor = Color.White.copy(alpha = 0.15f),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                )
+                Text("${p.done} sur ${p.total}", color = Aero.Secondary, fontSize = 13.sp)
+            } else {
+                LinearProgressIndicator(color = Aero.Lime, trackColor = Color.White.copy(alpha = 0.15f), modifier = Modifier.fillMaxWidth())
+            }
         }
         return
     }
-    when (val dialog = vm.dialog) {
+    when (val d = vm.dialog) {
         null -> Unit
-        is DialogUi.NewFolder -> NameDialog("Nouveau dossier", "Nom du dossier :", dialog.suggested, { vm.dialog = null }) {
-            vm.createFolder(dialog.windowId, it)
-        }
-        is DialogUi.Rename -> NameDialog("Renommer", "Nouveau nom :", dialog.entry.name, { vm.dialog = null }) {
-            vm.rename(dialog.windowId, dialog.entry, it)
-        }
+        is DialogUi.NewFolder -> NameDialog("Nouveau dossier", vm.suggestedFolderName(d.browser), "Créer", { vm.dialog = null }) { vm.createFolder(d.browser, it) }
+        is DialogUi.Rename -> NameDialog("Renommer", d.entry.name, "Renommer", { vm.dialog = null }) { vm.rename(d.entry, it) }
         is DialogUi.ConfirmDelete -> {
-            val single = dialog.entries.singleOrNull()
-            AeroDialog(
-                if (single == null) "Supprimer plusieurs éléments" else if (single.isDirectory) "Supprimer le dossier" else "Supprimer le fichier",
+            val one = d.entries.singleOrNull()
+            GlassDialog(
                 onDismiss = { vm.dialog = null },
-                footer = {
-                    VistaButton("Oui", isDefault = true) { vm.confirmDelete(dialog) }
-                    VistaButton("Non") { vm.dialog = null }
+                title = if (one != null) "Supprimer « ${one.name} » ?" else "Supprimer ${pluralize(d.entries.size, "élément")} ?",
+                icon = { Badge(Aero.Danger, Icons.Filled.DeleteOutline, 40.dp) },
+                buttons = {
+                    GlassButton("Annuler", { vm.dialog = null }, Modifier.weight(1f))
+                    GlassButton("Supprimer", { vm.confirmDelete(d) }, Modifier.weight(1f), destructive = true)
                 },
             ) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Warning, null, tint = Color(0xFFE0A000), modifier = Modifier.size(36.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            when {
-                                single == null -> "Voulez-vous vraiment supprimer définitivement ces ${dialog.entries.size} éléments ?"
-                                single.isDirectory -> "Voulez-vous vraiment supprimer définitivement ce dossier et tout son contenu ?"
-                                else -> "Voulez-vous vraiment supprimer définitivement ce fichier ?"
-                            },
-                            fontSize = 14.sp, color = Vista.Text,
-                        )
-                        if (single != null) {
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                EntryIcon(single, 40.dp, allowThumbnail = true)
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(single.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Vista.Text)
-                                    Text(single.typeLabel, fontSize = 12.sp, color = Vista.TextSecondary)
-                                    if (!single.isDirectory) Text("Taille : ${formatSize(single.size)}", fontSize = 12.sp, color = Vista.TextSecondary)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Android n'a pas de corbeille : cette suppression est irréversible.", fontSize = 12.sp, color = Vista.TextSecondary)
-                    }
-                }
+                Text("Android n'a pas de corbeille : la suppression est définitive.", color = Aero.Secondary, fontSize = 15.sp)
             }
         }
-        is DialogUi.Properties -> PropertiesDialog(dialog.entry, vm.showHidden) { vm.dialog = null }
-        is DialogUi.Message -> AeroDialog(dialog.title, onDismiss = { vm.dialog = null }, footer = {
-            VistaButton("OK", isDefault = true) { vm.dialog = null }
+        is DialogUi.Properties -> {
+            val e = d.entry
+            val stats by produceState<FileRepository.FolderStats?>(null, e.path) {
+                if (e.isDirectory) value = withContext(Dispatchers.IO) { FileRepository.folderStats(e.file) { false } }
+            }
+            GlassDialog(onDismiss = { vm.dialog = null }, title = e.name, icon = { EntryIcon(e, 44.dp) }, buttons = {
+                Spacer(Modifier.weight(1f))
+                GlassButton("OK", { vm.dialog = null })
+            }) {
+                Property("Type", e.typeLabel)
+                Property("Emplacement", e.file.parent ?: "/")
+                Property(
+                    "Taille",
+                    if (e.isDirectory) stats?.let { "${formatSizeWithBytes(it.bytes)}\n${pluralize(it.files, "fichier")}, ${pluralize(it.folders, "dossier")}" } ?: "Calcul…"
+                    else formatSizeWithBytes(e.size),
+                )
+                Property("Modifié le", formatLongDate(e.lastModified))
+            }
+        }
+        is DialogUi.Message -> GlassDialog(
+            onDismiss = { vm.dialog = null }, title = d.title,
+            icon = { Badge(Aero.Emerald, Icons.Filled.Info, 36.dp) },
+            buttons = { Spacer(Modifier.weight(1f)); GlassButton("OK", { vm.dialog = null }) },
+        ) { Text(d.text, color = Aero.Secondary, fontSize = 15.sp) }
+        DialogUi.Settings -> GlassDialog(onDismiss = { vm.dialog = null }, title = "Réglages", buttons = {
+            Spacer(Modifier.weight(1f)); GlassButton("Terminé", { vm.dialog = null })
         }) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Filled.Warning, null, tint = Color(0xFFE0A000), modifier = Modifier.size(32.dp))
-                Spacer(Modifier.width(12.dp))
-                Text(dialog.text, fontSize = 14.sp, color = Vista.Text)
-            }
+            Toggle("Afficher les fichiers cachés", vm.showHidden, vm::updateShowHidden)
+            Toggle("Afficher les extensions", vm.showExtensions, vm::updateShowExtensions)
         }
-        DialogUi.Personalization -> PersonalizationDialog(vm)
-        DialogUi.About -> AboutDialog { vm.dialog = null }
+        DialogUi.About -> GlassDialog(onDismiss = { vm.dialog = null }, title = "AERO Files", icon = {
+            Image(painterResource(R.drawable.aero_icon), null, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+        }, buttons = { Spacer(Modifier.weight(1f)); GlassButton("OK", { vm.dialog = null }) }) {
+            Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Color.White, fontSize = 15.sp)
+            Text("Édité par $PUBLISHER", color = Aero.Secondary, fontSize = 15.sp)
+            Text("© 2026 $PUBLISHER. Tous droits réservés.", color = Aero.Secondary, fontSize = 13.sp)
+        }
     }
 }
 
 @Composable
-private fun NameDialog(title: String, label: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+private fun Property(label: String, value: String) {
+    Column {
+        Text(label, color = Aero.Secondary, fontSize = 12.sp)
+        Text(value, color = Color.White, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Switch(value, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Aero.Emerald, checkedThumbColor = Color.White))
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, action: String, onDismiss: () -> Unit, onConfirm: (String) -> String?) {
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    AeroDialog(title, onDismiss = onDismiss, footer = {
-        VistaButton("OK", isDefault = true, enabled = text.isNotBlank()) { onConfirm(text) }
-        VistaButton("Annuler", onClick = onDismiss)
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    GlassDialog(onDismiss = onDismiss, title = title, buttons = {
+        GlassButton("Annuler", onDismiss, Modifier.weight(1f))
+        GlassButton(action, { error = onConfirm(name) }, Modifier.weight(1f), enabled = name.isNotBlank())
     }) {
-        Text(label, fontSize = 14.sp, color = Vista.Text)
-        Spacer(Modifier.height(6.dp))
-        VistaTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), italicPlaceholder = false, onDone = {
-            if (text.isNotBlank()) onConfirm(text)
-        })
-    }
-}
-
-@Composable
-private fun PropertiesDialog(entry: FileEntry, showHidden: Boolean, onDismiss: () -> Unit) {
-    val stats by produceState<FileRepository.FolderStats?>(null, entry.path) {
-        if (entry.isDirectory) value = withContext(Dispatchers.IO) { FileRepository.folderStats(entry.file) { false } }
-    }
-    AeroDialog("Propriétés de ${entry.name}", onDismiss = onDismiss, footer = {
-        VistaButton("OK", isDefault = true, onClick = onDismiss)
-    }) {
-        // Onglet « Général ».
-        Row {
-            Box(
-                Modifier
-                    .border(1.dp, Color(0xFF898C95), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                    .background(Color.White)
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
-            ) { Text("Général", fontSize = 13.sp, color = Vista.Text) }
-        }
-        Column(Modifier.border(1.dp, Color(0xFF898C95)).padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EntryIcon(entry, 40.dp, allowThumbnail = true)
-                Spacer(Modifier.width(12.dp))
-                Text(entry.name, fontSize = 14.sp, color = Vista.Text, modifier = Modifier
-                    .border(1.dp, Vista.FieldBorder).padding(horizontal = 6.dp, vertical = 4.dp).fillMaxWidth())
-            }
-            Separator()
-            PropertyRow("Type", entry.typeLabel)
-            PropertyRow("Emplacement", File(entry.path).parent ?: "/")
-            if (entry.isDirectory) {
-                PropertyRow("Taille", stats?.let { formatSizeWithBytes(it.bytes) } ?: "Calcul…")
-                PropertyRow("Contenu", stats?.let { "${pluralize(it.files, "fichier")}, ${pluralize(it.folders, "dossier")}" } ?: "Calcul…")
-            } else {
-                PropertyRow("Taille", formatSizeWithBytes(entry.size))
-            }
-            Separator()
-            PropertyRow("Modifié le", formatLongDate(entry.lastModified))
-            Separator()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Attributs :", fontSize = 13.sp, color = Vista.Text, modifier = Modifier.width(110.dp))
-                VistaCheckbox(!entry.file.canWrite(), "Lecture seule") {}
-                Spacer(Modifier.width(10.dp))
-                VistaCheckbox(entry.isHidden, "Caché") {}
-            }
-        }
-    }
-}
-
-@Composable
-private fun Separator() = Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFD5DFE5)))
-
-@Composable
-private fun PropertyRow(label: String, value: String) {
-    Row(Modifier.padding(vertical = 3.dp)) {
-        Text("$label :", fontSize = 13.sp, color = Vista.Text, modifier = Modifier.width(110.dp))
-        Text(value, fontSize = 13.sp, color = Vista.Text)
-    }
-}
-
-@Composable
-private fun PersonalizationDialog(vm: AppViewModel) {
-    AeroDialog("Couleur et apparence des fenêtres", onDismiss = { vm.dialog = null }, footer = {
-        VistaButton("OK", isDefault = true) { vm.dialog = null }
-    }) {
-        Text("Vous pouvez modifier la couleur des fenêtres, du menu Démarrer et de la barre des tâches.", fontSize = 13.sp, color = Vista.Text)
-        Spacer(Modifier.height(12.dp))
-        GlassColors.chunked(5).forEachIndexed { row, colors ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                colors.forEachIndexed { col, glass ->
-                    val index = row * 5 + col
-                    val selected = index == vm.glassColorIndex
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .border(2.dp, if (selected) Color(0xFF3399FF) else Color.Transparent, RoundedCornerShape(5.dp))
-                            .padding(4.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(Brush.verticalGradient(
-                                0f to lerp(glass.color, Color.White, 0.55f), 0.5f to lerp(glass.color, Color.White, 0.15f),
-                                0.51f to glass.color, 1f to lerp(glass.color, Color.Black, 0.2f),
-                            ))
-                            .border(1.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(3.dp))
-                            .clickable { vm.updateGlassColor(index) },
-                    )
-                }
-            }
-        }
-        Text("Couleur actuelle : ${GlassColors.getOrElse(vm.glassColorIndex) { GlassColors[0] }.name}", fontSize = 13.sp, color = Vista.Text)
-        VistaCheckbox(vm.transparency, "Activer la transparence") { vm.updateTransparency(it) }
-        Spacer(Modifier.height(6.dp))
-        GroupHeader("Options des dossiers")
-        VistaCheckbox(vm.showHidden, "Afficher les fichiers et dossiers cachés") { vm.updateShowHidden(it) }
-        VistaCheckbox(vm.showExtensions, "Afficher les extensions des fichiers") { vm.updateShowExtensions(it) }
-        VistaCheckbox(vm.showDetailsPane, "Afficher le volet des détails") { vm.updateShowDetailsPane(it) }
-    }
-}
-
-@Composable
-private fun AboutDialog(onDismiss: () -> Unit) {
-    AeroDialog("À propos d'AERO Files", onDismiss = onDismiss, footer = {
-        VistaButton("OK", isDefault = true, onClick = onDismiss)
-    }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StartOrb(size = 56.dp) {}
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text("AERO Files", fontSize = 22.sp, color = Vista.Text, fontWeight = FontWeight.Light)
-                Text("Gestionnaire de fichiers", fontSize = 13.sp, color = Vista.TextSecondary)
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Color(0xFFD5DFE5)))
-        Text("Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", fontSize = 13.sp, color = Vista.Text)
-        Text("© 2026 $PUBLISHER. Tous droits réservés.", fontSize = 13.sp, color = Vista.Text)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "AERO Files fonctionne entièrement sur votre appareil : aucune donnée n'est envoyée sur Internet.",
-            fontSize = 12.sp, color = Vista.TextSecondary,
-        )
+        GlassTextField(name, { name = it; error = null }, Modifier.fillMaxWidth().focusRequester(focus), onDone = { error = onConfirm(name) })
+        error?.let { Text(it, color = Aero.Danger, fontSize = 14.sp) }
     }
 }

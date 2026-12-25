@@ -11,12 +11,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import fr.meltech.aerofiles.data.SortKey
-import fr.meltech.aerofiles.data.SortSpec
+import fr.meltech.aerofiles.ui.AppTab
 import fr.meltech.aerofiles.ui.AppViewModel
-import fr.meltech.aerofiles.ui.DialogUi
-import fr.meltech.aerofiles.ui.Location
-import fr.meltech.aerofiles.ui.ViewMode
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
@@ -105,6 +101,13 @@ class ScreenshotTest {
         compose.waitForIdle()
     }
 
+    private fun settle(ms: Long = 1500) {
+        repeat((ms / 250).toInt()) {
+            Thread.sleep(250)
+            compose.mainClock.advanceTimeBy(250)
+        }
+    }
+
     @Test
     fun screenshots() {
         compose.mainClock.autoAdvance = false
@@ -113,60 +116,60 @@ class ScreenshotTest {
         skipSplash()
 
         val model = vm()
-        compose.runOnUiThread { model.recheckAccess(); model.refreshVolumes(); model.reloadAll() }
-        Thread.sleep(400)
-        compose.mainClock.advanceTimeBy(500)
-        shot("02-stockage-interne")
+        // Doublon exact pour l'écran Nettoyage.
+        File(root, "Download/fond-ecran-aurore.jpg").copyTo(File(root, "Pictures/fond-ecran-aurore (1).jpg"))
+        File(root, "Download/photos-vacances.zip").copyTo(File(root, "Documents/photos-vacances.zip"))
+        compose.runOnUiThread { model.refreshAll() }
+        settle(3000)
+        shot("02-accueil")
 
-        val window = model.activeWindow!!
-        compose.runOnUiThread { model.navigate(window, Location.Folder(File(root, "Download").absolutePath)) }
-        Thread.sleep(400)
-        compose.mainClock.advanceTimeBy(300)
-        compose.runOnUiThread {
-            window.sort = SortSpec(SortKey.NAME)
-            window.entries.firstOrNull { it.name.startsWith("Rapport") }?.let { model.select(window, it) }
-        }
-        shot("03-telechargements-details")
+        compose.runOnUiThread { model.tab = AppTab.EXPLORER }
+        settle()
+        shot("03-explorateur")
 
         compose.runOnUiThread {
-            model.clearSelection(window)
-            model.navigate(window, Location.Folder(File(root, "DCIM/Camera").absolutePath))
-            model.updateViewMode(window, ViewMode.LARGE_ICONS)
+            model.newTab(File(root, "Download").absolutePath)
         }
-        repeat(8) {
-            Thread.sleep(300)
-            compose.mainClock.advanceTimeBy(200)
+        settle()
+        compose.runOnUiThread {
+            val b = model.browser
+            b.entries.filter { it.name.endsWith(".pdf") || it.name.endsWith(".xlsx") }.forEach { model.toggle(b, it) }
         }
-        shot("04-photos-grandes-icones")
+        settle()
+        shot("04-explorateur-selection")
 
         compose.runOnUiThread {
-            model.updateViewMode(window, ViewMode.DETAILS)
-            model.navigate(window, Location.Computer)
+            model.endSelection(model.browser)
+            model.tab = AppTab.DUAL
+            model.navigate(model.panes[0], File(root, "Download").absolutePath)
+            model.navigate(model.panes[1], File(root, "Documents").absolutePath)
         }
-        Thread.sleep(300)
-        shot("05-ordinateur")
-
-        compose.runOnUiThread { model.startMenuOpen = true }
-        shot("06-menu-demarrer")
-
+        settle()
         compose.runOnUiThread {
-            model.startMenuOpen = false
-            model.navigate(window, Location.Folder(File(root, "Download").absolutePath))
+            val b = model.panes[0]
+            b.entries.firstOrNull { it.name.endsWith(".mp4") }?.let { model.toggle(b, it, enterMode = false) }
         }
-        Thread.sleep(400)
-        compose.mainClock.advanceTimeBy(300)
-        compose.runOnUiThread {
-            model.updateGlassColor(2)
-            model.updateViewMode(window, ViewMode.TILES)
-        }
-        Thread.sleep(500)
-        shot("07-mosaiques-couleur-ciel")
+        settle()
+        shot("05-double-panneau")
 
+        compose.runOnUiThread { model.tab = AppTab.CATEGORIES }
+        settle()
+        shot("06-categories")
+
+        compose.runOnUiThread { model.openCategory = fr.meltech.aerofiles.data.HomeCategory.IMAGES }
+        settle(2500)
+        shot("07-images")
+
+        compose.runOnUiThread { model.openCategory = null; model.tab = AppTab.CLEANER }
+        settle()
         compose.runOnUiThread {
-            model.updateGlassColor(0)
-            model.updateViewMode(window, ViewMode.DETAILS)
-            model.navigationPaneOpen = true
+            model.scan?.duplicates?.flatMap { it.copies }?.forEach { model.toggleClean(it) }
         }
-        shot("08-volet-navigation")
+        settle()
+        shot("08-nettoyage")
+
+        compose.runOnUiThread { model.tab = AppTab.SEARCH; model.search("photo") }
+        settle(2000)
+        shot("09-recherche")
     }
 }

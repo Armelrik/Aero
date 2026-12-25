@@ -10,435 +10,434 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.meltech.aerofiles.data.FileEntry
 import fr.meltech.aerofiles.data.FileRepository
+import fr.meltech.aerofiles.data.HomeCategory
 import fr.meltech.aerofiles.data.Progress
+import fr.meltech.aerofiles.data.ScanResult
 import fr.meltech.aerofiles.data.Settings
 import fr.meltech.aerofiles.data.SortSpec
+import fr.meltech.aerofiles.data.StorageScanner
 import fr.meltech.aerofiles.data.VolumeInfo
+import fr.meltech.aerofiles.data.sortedBySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** Emplacement affiché dans une fenêtre : « Ordinateur » ou un dossier. */
-sealed interface Location {
-    data object Computer : Location
-    data class Folder(val path: String) : Location
+enum class AppTab(val label: String) {
+    HOME("Accueil"), EXPLORER("Explorer"), DUAL("Double panneau"), CATEGORIES("Catégories"), CLEANER("Nettoyage"), SEARCH("Recherche")
 }
 
-enum class ViewMode(val label: String) {
-    DETAILS("Détails"), TILES("Mosaïques"), LARGE_ICONS("Grandes icônes"), EXTRA_LARGE_ICONS("Très grandes icônes")
-}
-
-/** Une fenêtre de l'Explorateur, représentée par un bouton dans la barre des tâches. */
-class ExplorerWindowState(val id: Long, start: Location, viewMode: ViewMode) {
-    val history = mutableStateListOf(start)
+/** Un dossier parcouru avec son historique (onglet de l'explorateur ou panneau). */
+class Browser(start: String) {
+    val id = nextId++
+    var history by mutableStateOf(listOf(start))
     var index by mutableIntStateOf(0)
-    val location: Location get() = history[index]
-
-    var entries by mutableStateOf<List<FileEntry>>(emptyList())
+    var entries by mutableStateOf(emptyList<FileEntry>())
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
-
-    val selection = mutableStateListOf<String>()
+    var selection by mutableStateOf(emptySet<String>())
     var selectionMode by mutableStateOf(false)
-    var viewMode by mutableStateOf(viewMode)
     var sort by mutableStateOf(SortSpec())
 
-    var searchQuery by mutableStateOf("")
-    var searchResults by mutableStateOf<List<FileEntry>?>(null)
-    var searching by mutableStateOf(false)
-    internal var searchJob: Job? = null
+    val path: String get() = history[index]
+    val canBack: Boolean get() = index > 0
+    val canForward: Boolean get() = index < history.lastIndex
+    val selectedEntries: List<FileEntry> get() = entries.filter { it.path in selection }
 
-    val canGoBack get() = index > 0
-    val canGoForward get() = index < history.lastIndex
+    companion object {
+        private var nextId = 0
+    }
 }
 
-data class Clipboard(val paths: List<String>, val cut: Boolean)
+data class Clipboard(val paths: List<String>, val move: Boolean)
 
-data class OperationUi(val title: String, val progress: Progress?, val cancelable: Boolean)
+data class OperationUi(val title: String, val progress: Progress?)
 
 sealed interface DialogUi {
-    data class NewFolder(val windowId: Long, val suggested: String) : DialogUi
-    data class Rename(val windowId: Long, val entry: FileEntry) : DialogUi
-    data class ConfirmDelete(val windowId: Long, val entries: List<FileEntry>) : DialogUi
+    data class NewFolder(val browser: Browser) : DialogUi
+    data class Rename(val browser: Browser?, val entry: FileEntry) : DialogUi
+    data class ConfirmDelete(val entries: List<FileEntry>, val after: () -> Unit = {}) : DialogUi
     data class Properties(val entry: FileEntry) : DialogUi
     data class Message(val title: String, val text: String) : DialogUi
-    data object Personalization : DialogUi
+    data object Settings : DialogUi
     data object About : DialogUi
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    val settings = Settings(app)
+    private val settings = Settings(app)
 
-    var glassColorIndex by mutableIntStateOf(settings.glassColor)
-        private set
-    var transparency by mutableStateOf(settings.transparency)
+    var hasAccess by mutableStateOf(FileRepository.hasAllFilesAccess(app))
         private set
     var showHidden by mutableStateOf(settings.showHidden)
         private set
     var showExtensions by mutableStateOf(settings.showExtensions)
         private set
-    var showDetailsPane by mutableStateOf(settings.showDetailsPane)
+
+    var tab by mutableStateOf(AppTab.HOME)
+    var volumes by mutableStateOf(emptyList<VolumeInfo>())
         private set
 
-    var hasAccess by mutableStateOf(FileRepository.hasAllFilesAccess(app))
-        private set
-    var volumes by mutableStateOf<List<VolumeInfo>>(emptyList())
-        private set
-    val favorites = FileRepository.favorites()
+    // Explorateur à onglets.
+    val tabs = mutableStateListOf(Browser(FileRepository.primaryRoot.absolutePath))
+    var activeTab by mutableIntStateOf(0)
+    val browser: Browser get() = tabs[activeTab.coerceIn(0, tabs.lastIndex)]
 
-    val windows = mutableStateListOf<ExplorerWindowState>()
-    var activeWindowId by mutableStateOf(0L)
-    private var nextWindowId = 1L
+    // Double panneau.
+    val panes = listOf(Browser(FileRepository.primaryRoot.absolutePath), Browser(FileRepository.primaryRoot.absolutePath))
+    var activePane by mutableIntStateOf(0)
 
     var clipboard by mutableStateOf<Clipboard?>(null)
         private set
+    var dialog by mutableStateOf<DialogUi?>(null)
     var operation by mutableStateOf<OperationUi?>(null)
         private set
-    private var operationJob: Job? = null
-    @Volatile private var operationCancelled = false
+    private var operationCancel = AtomicBoolean(false)
 
-    var dialog by mutableStateOf<DialogUi?>(null)
-    var startMenuOpen by mutableStateOf(false)
-    var navigationPaneOpen by mutableStateOf(false)
-    var maximized by mutableStateOf(true)
+    // Analyse du stockage.
+    var scan by mutableStateOf<ScanResult?>(null)
+        private set
+    var scanning by mutableStateOf(false)
+        private set
+    private var scanJob: Job? = null
 
-    val activeWindow: ExplorerWindowState? get() = windows.firstOrNull { it.id == activeWindowId } ?: windows.firstOrNull()
+    var openCategory by mutableStateOf<HomeCategory?>(null)
+    var categorySelection by mutableStateOf(emptySet<String>())
+
+    // Nettoyage.
+    var bigThreshold by mutableIntStateOf(0)
+    var cleanSelection by mutableStateOf(emptySet<String>())
+
+    // Recherche.
+    var query by mutableStateOf("")
+        private set
+    var searchResults by mutableStateOf(emptyList<FileEntry>())
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    private var searchJob: Job? = null
 
     init {
-        // Au démarrage : la racine du stockage interne, directement.
-        openWindow(Location.Folder(FileRepository.primaryRoot.absolutePath))
-        refreshVolumes()
+        refreshAll()
     }
 
-    // MARK: Accès et volumes
+    private val ctx get() = getApplication<Application>()
 
     fun recheckAccess() {
-        val granted = FileRepository.hasAllFilesAccess(getApplication())
-        if (granted != hasAccess) {
-            hasAccess = granted
-            if (granted) windows.forEach { load(it) }
-        }
-        refreshVolumes()
-    }
-
-    fun markAccessExplained() { settings.accessExplained = true }
-
-    fun refreshVolumes() {
-        viewModelScope.launch {
-            volumes = withContext(Dispatchers.IO) { FileRepository.volumes(getApplication()) }
+        val now = FileRepository.hasAllFilesAccess(ctx)
+        if (now != hasAccess) {
+            hasAccess = now
+            refreshAll()
         }
     }
 
-    // MARK: Fenêtres
-
-    fun openWindow(location: Location) {
-        val mode = runCatching { ViewMode.valueOf(settings.viewMode) }.getOrDefault(ViewMode.DETAILS)
-        val window = ExplorerWindowState(nextWindowId++, location, mode)
-        windows += window
-        activeWindowId = window.id
-        load(window)
+    fun refreshAll() {
+        volumes = runCatching { FileRepository.volumes(ctx) }.getOrDefault(emptyList())
+        if (!hasAccess) return
+        (tabs + panes).forEach { load(it) }
+        startScan()
     }
-
-    fun activate(window: ExplorerWindowState) {
-        activeWindowId = window.id
-        startMenuOpen = false
-    }
-
-    /** Ferme la fenêtre ; renvoie false s'il n'en reste aucune (l'app se ferme alors). */
-    fun closeWindow(window: ExplorerWindowState): Boolean {
-        window.searchJob?.cancel()
-        windows.remove(window)
-        if (windows.isEmpty()) return false
-        if (activeWindowId == window.id) activeWindowId = windows.last().id
-        return true
-    }
-
-    fun window(id: Long) = windows.firstOrNull { it.id == id }
 
     // MARK: Navigation
 
-    fun navigate(window: ExplorerWindowState, location: Location) {
-        if (location == window.location) {
-            load(window)
-            return
+    fun volumeName(path: String): String? = volumes.firstOrNull { it.path == path }?.name
+
+    fun title(path: String): String = volumeName(path) ?: File(path).name.ifEmpty { path }
+
+    /** Segments du chemin, depuis la racine du volume. */
+    fun breadcrumb(path: String): List<Pair<String, String>> {
+        val root = volumes.map { it.path }.filter { path == it || path.startsWith("$it/") }.maxByOrNull { it.length }
+            ?: return listOf(title(path) to path)
+        val parts = mutableListOf(title(root) to root)
+        var current = root
+        path.removePrefix(root).split('/').filter { it.isNotEmpty() }.forEach {
+            current = "$current/$it"
+            parts += it to current
         }
-        while (window.history.lastIndex > window.index) window.history.removeAt(window.history.lastIndex)
-        window.history += location
-        window.index = window.history.lastIndex
-        resetTransient(window)
-        load(window)
+        return parts
     }
 
-    fun openInActiveWindow(location: Location) {
-        val window = activeWindow ?: return openWindow(location)
-        navigate(window, location)
-        startMenuOpen = false
-        navigationPaneOpen = false
+    fun parentOf(path: String): String? {
+        if (volumes.any { it.path == path }) return null
+        return File(path).parent
     }
 
-    fun back(window: ExplorerWindowState) {
-        if (!window.canGoBack) return
-        window.index--
-        resetTransient(window)
-        load(window)
+    fun navigate(b: Browser, path: String) {
+        if (path == b.path) return load(b)
+        b.history = b.history.take(b.index + 1) + path
+        b.index = b.history.lastIndex
+        b.selection = emptySet()
+        b.selectionMode = false
+        load(b)
     }
 
-    fun forward(window: ExplorerWindowState) {
-        if (!window.canGoForward) return
-        window.index++
-        resetTransient(window)
-        load(window)
+    fun back(b: Browser) {
+        if (!b.canBack) return
+        b.index--
+        b.selection = emptySet()
+        load(b)
     }
 
-    fun up(window: ExplorerWindowState) {
-        val location = window.location as? Location.Folder ?: return
-        val isVolumeRoot = volumes.any { it.path == location.path } || location.path == FileRepository.primaryRoot.absolutePath
-        if (isVolumeRoot) {
-            navigate(window, Location.Computer)
-        } else {
-            File(location.path).parentFile?.let { navigate(window, Location.Folder(it.absolutePath)) }
-        }
+    fun forward(b: Browser) {
+        if (!b.canForward) return
+        b.index++
+        b.selection = emptySet()
+        load(b)
     }
 
-    private fun resetTransient(window: ExplorerWindowState) {
-        window.selection.clear()
-        window.selectionMode = false
-        cancelSearch(window)
+    fun up(b: Browser): Boolean {
+        val parent = parentOf(b.path) ?: return false
+        navigate(b, parent)
+        return true
     }
 
-    fun load(window: ExplorerWindowState) {
-        when (val location = window.location) {
-            Location.Computer -> {
-                window.entries = emptyList()
-                window.error = null
-                refreshVolumes()
+    fun load(b: Browser) {
+        val path = b.path
+        b.loading = true
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { FileRepository.list(File(path), showHidden).sortedBySpec(b.sort) }
             }
-            is Location.Folder -> {
-                window.loading = true
-                viewModelScope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching { FileRepository.list(File(location.path), showHidden) }
-                    }
-                    if (window.location != location) return@launch
-                    window.loading = false
-                    result.onSuccess {
-                        window.entries = it
-                        window.error = null
-                        window.selection.retainAll(it.map { e -> e.path }.toSet())
-                    }.onFailure {
-                        window.entries = emptyList()
-                        window.error = if (!hasAccess) "AERO Files n'a pas encore l'autorisation d'accéder aux fichiers." else it.message
-                    }
-                }
+            if (b.path != path) return@launch
+            b.loading = false
+            result.onSuccess {
+                b.entries = it
+                b.error = null
+                b.selection = b.selection.filterTo(mutableSetOf()) { p -> it.any { e -> e.path == p } }
+            }.onFailure {
+                b.entries = emptyList()
+                b.error = it.message ?: "Impossible d'ouvrir ce dossier."
             }
         }
     }
 
-    fun reloadAll() = windows.forEach { load(it) }
-
-    /** Titre de la fenêtre : nom du dossier, ou du volume à sa racine. */
-    fun title(location: Location): String = when (location) {
-        Location.Computer -> "Ordinateur"
-        is Location.Folder -> volumes.firstOrNull { it.path == location.path }?.name
-            ?: if (location.path == FileRepository.primaryRoot.absolutePath) "Stockage interne" else File(location.path).name
+    fun setSort(b: Browser, spec: SortSpec) {
+        b.sort = spec
+        b.entries = b.entries.sortedBySpec(spec)
     }
 
-    /** Segments de la barre d'adresse : Ordinateur ▸ Stockage interne ▸ Download ▸ … */
-    fun breadcrumb(location: Location): List<Pair<String, Location>> {
-        val segments = mutableListOf<Pair<String, Location>>("Ordinateur" to Location.Computer)
-        if (location !is Location.Folder) return segments
-        val volume = volumes.filter { location.path == it.path || location.path.startsWith(it.path + "/") }
-            .maxByOrNull { it.path.length }
-        val rootPath = volume?.path ?: FileRepository.primaryRoot.absolutePath.takeIf { location.path.startsWith(it) } ?: "/"
-        segments += (volume?.name ?: if (rootPath == "/") "/" else "Stockage interne") to Location.Folder(rootPath)
-        val relative = location.path.removePrefix(rootPath).trim('/')
-        if (relative.isNotEmpty()) {
-            var current = rootPath.trimEnd('/')
-            relative.split('/').forEach { part ->
-                current = "$current/$part"
-                segments += part to Location.Folder(current)
-            }
-        }
-        return segments
+    // MARK: Onglets
+
+    fun newTab(path: String = FileRepository.primaryRoot.absolutePath) {
+        tabs += Browser(path).also { load(it) }
+        activeTab = tabs.lastIndex
+    }
+
+    fun closeTab(index: Int) {
+        if (tabs.size <= 1) return
+        tabs.removeAt(index)
+        if (activeTab >= tabs.size) activeTab = tabs.lastIndex else if (activeTab > index) activeTab--
+    }
+
+    /** Ouvre un dossier dans l'explorateur (depuis l'accueil, la recherche…). */
+    fun openInExplorer(path: String) {
+        navigate(browser, path)
+        tab = AppTab.EXPLORER
+    }
+
+    fun swapPanes() {
+        val (a, b) = panes
+        val pa = a.path
+        navigate(a, b.path)
+        navigate(b, pa)
     }
 
     // MARK: Sélection
 
-    fun toggleSelection(window: ExplorerWindowState, entry: FileEntry) {
-        if (entry.path in window.selection) window.selection.remove(entry.path) else window.selection.add(entry.path)
-        if (window.selection.isEmpty()) window.selectionMode = false
+    fun toggle(b: Browser, entry: FileEntry, enterMode: Boolean = true) {
+        if (enterMode) b.selectionMode = true
+        b.selection = if (entry.path in b.selection) b.selection - entry.path else b.selection + entry.path
     }
 
-    fun select(window: ExplorerWindowState, entry: FileEntry) {
-        window.selection.clear()
-        window.selection.add(entry.path)
+    fun selectAll(b: Browser) {
+        b.selectionMode = true
+        b.selection = b.entries.map { it.path }.toSet()
     }
 
-    fun selectAll(window: ExplorerWindowState) {
-        window.selection.clear()
-        window.selection.addAll(visibleEntries(window).map { it.path })
-        window.selectionMode = window.selection.isNotEmpty()
-    }
-
-    fun clearSelection(window: ExplorerWindowState) {
-        window.selection.clear()
-        window.selectionMode = false
-    }
-
-    fun visibleEntries(window: ExplorerWindowState): List<FileEntry> = window.searchResults ?: window.entries
-
-    fun selectedEntries(window: ExplorerWindowState): List<FileEntry> {
-        val set = window.selection.toSet()
-        return visibleEntries(window).filter { it.path in set }
-    }
-
-    // MARK: Recherche
-
-    fun search(window: ExplorerWindowState, query: String) {
-        window.searchQuery = query
-        window.searchJob?.cancel()
-        val location = window.location
-        if (query.isBlank()) {
-            window.searchResults = null
-            window.searching = false
-            return
-        }
-        val roots = when (location) {
-            Location.Computer -> volumes.map { File(it.path) }
-            is Location.Folder -> listOf(File(location.path))
-        }
-        window.searching = true
-        window.searchJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(250)
-            val job = coroutineContext[Job]
-            val results = withContext(Dispatchers.IO) {
-                roots.flatMap { FileRepository.search(it, query, showHidden) { job?.isActive != true } }
-            }
-            window.searchResults = results
-            window.searching = false
-        }
-    }
-
-    fun cancelSearch(window: ExplorerWindowState) {
-        window.searchJob?.cancel()
-        window.searchQuery = ""
-        window.searchResults = null
-        window.searching = false
+    fun endSelection(b: Browser) {
+        b.selectionMode = false
+        b.selection = emptySet()
     }
 
     // MARK: Presse-papiers et opérations
 
-    fun copy(window: ExplorerWindowState, cut: Boolean) {
-        val paths = window.selection.toList()
-        if (paths.isEmpty()) return
-        clipboard = Clipboard(paths, cut)
-        clearSelection(window)
+    fun copy(entries: List<FileEntry>, move: Boolean) {
+        if (entries.isEmpty()) return
+        clipboard = Clipboard(entries.map { it.path }, move)
     }
 
-    fun paste(window: ExplorerWindowState) {
+    fun clearClipboard() {
+        clipboard = null
+    }
+
+    fun paste(b: Browser) {
         val clip = clipboard ?: return
-        val destination = (window.location as? Location.Folder)?.path ?: return
+        val destination = File(b.path)
         val sources = clip.paths.map(::File).filter { it.exists() }
-        if (sources.isEmpty()) {
-            clipboard = null
-            return
+        if (clip.move && sources.any { destination.absolutePath == it.parentFile?.absolutePath }) {
+            return showMessage("Déplacement impossible", "Les éléments se trouvent déjà dans ce dossier.")
         }
-        val title = if (clip.cut) "Déplacement de ${sources.size} élément(s)" else "Copie de ${sources.size} élément(s)"
-        runOperation(title, cancelable = true) { progress ->
-            FileRepository.transfer(sources, File(destination), clip.cut, { operationCancelled }, progress)
-        }.invokeOnCompletion { if (clip.cut) clipboard = null }
+        if (sources.any { it.isDirectory && (destination.absolutePath + "/").startsWith(it.absolutePath + "/") }) {
+            return showMessage("Opération impossible", "Un dossier ne peut pas être copié dans lui-même.")
+        }
+        transfer(sources, destination, clip.move)
+        if (clip.move) clipboard = null
     }
 
-    fun requestDelete(window: ExplorerWindowState, entries: List<FileEntry> = selectedEntries(window)) {
-        if (entries.isNotEmpty()) dialog = DialogUi.ConfirmDelete(window.id, entries)
-    }
-
-    fun confirmDelete(dialog: DialogUi.ConfirmDelete) {
-        this.dialog = null
-        window(dialog.windowId)?.let { clearSelection(it) }
-        runOperation("Suppression de ${dialog.entries.size} élément(s)", cancelable = false) { progress ->
-            FileRepository.delete(dialog.entries.map { it.file }, progress)
+    fun transfer(sources: List<File>, destination: File, move: Boolean) {
+        runOperation(if (move) "Déplacement" else "Copie") { cancelled, progress ->
+            FileRepository.transfer(sources, destination, move, cancelled, progress)
         }
     }
 
-    fun requestNewFolder(window: ExplorerWindowState) {
-        val path = (window.location as? Location.Folder)?.path ?: return
-        dialog = DialogUi.NewFolder(window.id, FileRepository.uniqueNewName(File(path), "Nouveau dossier"))
+    /** Copie les fichiers du panneau actif absents de l'autre panneau. */
+    fun syncPanes() {
+        val from = panes[activePane]
+        val to = panes[1 - activePane]
+        val existing = to.entries.map { it.name }.toSet()
+        val missing = from.entries.filter { it.name !in existing }.map { it.file }
+        if (missing.isEmpty()) return showMessage("Déjà synchronisé", "Tous les éléments de ce dossier existent déjà dans l'autre panneau.")
+        transfer(missing, File(to.path), move = false)
     }
 
-    fun createFolder(windowId: Long, name: String) {
-        val window = window(windowId) ?: return
-        val path = (window.location as? Location.Folder)?.path ?: return
+    fun requestDelete(entries: List<FileEntry>, after: () -> Unit = {}) {
+        if (entries.isNotEmpty()) dialog = DialogUi.ConfirmDelete(entries, after)
+    }
+
+    fun confirmDelete(d: DialogUi.ConfirmDelete) {
         dialog = null
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { FileRepository.createFolder(File(path), name) } }
-            result.onFailure { showError("Impossible de créer le dossier", it) }
-            load(window)
-            result.onSuccess { created -> window.selection.apply { clear(); add(created.absolutePath) } }
-        }
+        runOperation("Suppression", onDone = d.after) { _, progress -> FileRepository.delete(d.entries.map { it.file }, progress) }
     }
 
-    fun rename(windowId: Long, entry: FileEntry, newName: String) {
+    fun createFolder(b: Browser, name: String): String? = try {
+        val created = FileRepository.createFolder(File(b.path), name)
         dialog = null
-        val window = window(windowId) ?: return
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { FileRepository.rename(entry.file, newName) } }
-            result.onFailure { showError("Impossible de renommer", it) }
-            load(window)
-        }
+        load(b)
+        b.selection = setOf(created.absolutePath)
+        null
+    } catch (e: Exception) {
+        e.message
     }
 
-    private fun runOperation(title: String, cancelable: Boolean, work: (onProgress: (Progress) -> Unit) -> Unit): Job {
-        operationCancelled = false
-        operation = OperationUi(title, null, cancelable)
-        val job = viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    var last = 0L
-                    work { progress ->
-                        val now = System.currentTimeMillis()
-                        if (now - last > 80 || progress.done == progress.total) {
-                            last = now
-                            viewModelScope.launch(Dispatchers.Main) { operation = operation?.copy(progress = progress) }
-                        }
-                    }
-                }
+    fun rename(entry: FileEntry, name: String): String? = try {
+        FileRepository.rename(entry.file, name)
+        dialog = null
+        afterChange()
+        null
+    } catch (e: Exception) {
+        e.message
+    }
+
+    fun suggestedFolderName(b: Browser) = FileRepository.uniqueNewName(File(b.path), "Nouveau dossier")
+
+    private fun runOperation(title: String, onDone: () -> Unit = {}, block: (() -> Boolean, (Progress) -> Unit) -> Unit) {
+        val cancel = AtomicBoolean(false)
+        operationCancel = cancel
+        operation = OperationUi(title, null)
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                runCatching { block({ cancel.get() }) { p -> operation = OperationUi(title, p) } }.exceptionOrNull()
             }
             operation = null
-            result.onFailure { if (!operationCancelled) showError(title, it) }
-            reloadAll()
-            refreshVolumes()
+            afterChange()
+            onDone()
+            if (error != null && !cancel.get()) showMessage("$title impossible", error.message ?: "Une erreur est survenue.")
         }
-        operationJob = job
-        return job
     }
 
     fun cancelOperation() {
-        operationCancelled = true
+        operationCancel.set(true)
     }
 
-    fun showError(title: String, error: Throwable) {
-        dialog = DialogUi.Message(title, error.message ?: "Une erreur inconnue s'est produite.")
+    private fun afterChange() {
+        (tabs + panes).forEach { b ->
+            b.selection = emptySet()
+            b.selectionMode = false
+            load(b)
+        }
+        volumes = runCatching { FileRepository.volumes(ctx) }.getOrDefault(volumes)
+        if (query.isNotBlank()) search(query)
+        startScan()
+    }
+
+    fun showMessage(title: String, text: String) {
+        dialog = DialogUi.Message(title, text)
+    }
+
+    // MARK: Analyse
+
+    fun startScan() {
+        if (!hasAccess) return
+        scanJob?.cancel()
+        scanning = true
+        scanJob = viewModelScope.launch {
+            val job = coroutineContext[Job]
+            val result = withContext(Dispatchers.IO) {
+                runCatching { StorageScanner.scan(FileRepository.primaryRoot, showHidden) { job?.isActive == false } }.getOrNull()
+            }
+            ensureActive()
+            if (result != null) {
+                scan = result
+                cleanSelection = cleanSelection.filterTo(mutableSetOf()) { p -> File(p).exists() }
+                categorySelection = emptySet()
+            }
+            scanning = false
+        }
+    }
+
+    val bigThresholds = listOf(10L, 50L, 100L, 1024L).map { it * 1024 * 1024 }
+
+    fun bigFiles(): List<FileEntry> = scan?.bigFiles.orEmpty().filter { it.size >= bigThresholds[bigThreshold] }
+
+    fun toggleClean(entry: FileEntry) {
+        cleanSelection = if (entry.path in cleanSelection) cleanSelection - entry.path else cleanSelection + entry.path
+    }
+
+    fun cleanSelectedBytes(): Long {
+        val all = scan ?: return 0
+        val known = (all.bigFiles + all.duplicates.flatMap { it.copies } + all.oldFiles).associateBy { it.path }
+        return cleanSelection.sumOf { known[it]?.size ?: 0L }
+    }
+
+    fun cleanSelected() {
+        val files = cleanSelection.map { FileEntry.of(File(it)) }
+        requestDelete(files) { cleanSelection = emptySet() }
+    }
+
+    // MARK: Recherche
+
+    fun search(text: String) {
+        query = text
+        searchJob?.cancel()
+        if (text.isBlank()) {
+            searchResults = emptyList()
+            searching = false
+            return
+        }
+        searching = true
+        searchJob = viewModelScope.launch {
+            delay(250)
+            val job = coroutineContext[Job]
+            val found = withContext(Dispatchers.IO) {
+                FileRepository.search(FileRepository.primaryRoot, text, showHidden) { job?.isActive == false }
+            }
+            if (isActive) {
+                searchResults = found
+                searching = false
+            }
+        }
     }
 
     // MARK: Réglages
 
-    fun updateGlassColor(index: Int) {
-        glassColorIndex = index
-        settings.glassColor = index
-    }
-
-    fun updateTransparency(value: Boolean) {
-        transparency = value
-        settings.transparency = value
-    }
-
     fun updateShowHidden(value: Boolean) {
         showHidden = value
         settings.showHidden = value
-        reloadAll()
+        refreshAll()
     }
 
     fun updateShowExtensions(value: Boolean) {
@@ -446,13 +445,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         settings.showExtensions = value
     }
 
-    fun updateShowDetailsPane(value: Boolean) {
-        showDetailsPane = value
-        settings.showDetailsPane = value
-    }
-
-    fun updateViewMode(window: ExplorerWindowState, mode: ViewMode) {
-        window.viewMode = mode
-        settings.viewMode = mode.name
-    }
+    fun displayName(entry: FileEntry) = entry.displayName(showExtensions)
 }
