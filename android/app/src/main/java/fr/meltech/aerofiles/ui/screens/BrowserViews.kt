@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
@@ -110,6 +112,13 @@ private fun Breadcrumb(vm: AppViewModel, b: Browser, modifier: Modifier, compact
             parts.forEachIndexed { i, (name, path) ->
                 val last = i == parts.lastIndex
                 if (i > 0) Text("›", color = Aero.Tertiary, fontSize = if (compact) 14.sp else 16.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                if (i == 0 && !last) {
+                    Icon(
+                        if (vm.volumes.firstOrNull { it.path == path }?.removable == true) Icons.Filled.SdStorage else Icons.Filled.PhoneAndroid,
+                        name, tint = Color.White, modifier = Modifier.size(if (compact) 18.dp else 20.dp).clickable { vm.navigate(b, path) },
+                    )
+                    return@forEachIndexed
+                }
                 Text(
                     name,
                     color = Color.White,

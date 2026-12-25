@@ -78,7 +78,7 @@ private fun TabBar(vm: AppViewModel, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
-            Modifier.weight(1f).height(64.dp).background(Color(0xFF062823).copy(alpha = 0.55f), RoundedCornerShape(32.dp)).glass(RoundedCornerShape(32.dp), tint = Aero.Emerald).padding(horizontal = 4.dp),
+            Modifier.weight(1f).height(64.dp).background(Color(0xFF062823).copy(alpha = 0.93f), RoundedCornerShape(32.dp)).glass(RoundedCornerShape(32.dp), tint = Aero.Emerald).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TabItem(vm, AppTab.HOME, Icons.Filled.Home)
@@ -89,7 +89,7 @@ private fun TabBar(vm: AppViewModel, modifier: Modifier) {
         }
         val searchOn = vm.tab == AppTab.SEARCH
         Box(
-            Modifier.size(64.dp).background(Color(0xFF062823).copy(alpha = 0.55f), CircleShape)
+            Modifier.size(64.dp).background(Color(0xFF062823).copy(alpha = 0.93f), CircleShape)
                 .glass(CircleShape, tint = if (searchOn) Aero.Lime else Aero.Emerald, strength = 2.2f)
                 .clickableNoRipple { vm.tab = AppTab.SEARCH },
             contentAlignment = Alignment.Center,
@@ -113,6 +113,6 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(vm: AppViewModel
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, tint = if (on) Aero.Lime else Color.White, modifier = Modifier.size(24.dp))
-        Text(tab.label, color = if (on) Aero.Lime else Color.White, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Clip, lineHeight = 11.sp)
+        Text(if (tab == AppTab.DUAL) "Double" else tab.label, color = if (on) Aero.Lime else Color.White, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Clip, lineHeight = 11.sp)
     }
 }

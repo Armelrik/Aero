@@ -147,7 +147,7 @@ class ScreenshotTest {
         settle()
         compose.runOnUiThread {
             val b = model.panes[0]
-            b.entries.firstOrNull { it.name.endsWith(".mp4") }?.let { model.toggle(b, it, enterMode = false) }
+            b.entries.firstOrNull { it.name.endsWith(".pptx") }?.let { model.toggle(b, it, enterMode = false) }
         }
         settle()
         shot("05-double-panneau")
@@ -169,7 +169,7 @@ class ScreenshotTest {
         shot("08-nettoyage")
 
         compose.runOnUiThread { model.tab = AppTab.SEARCH; model.search("photo") }
-        settle(2000)
+        settle(5000)
         shot("09-recherche")
     }
 }
